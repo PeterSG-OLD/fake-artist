@@ -879,7 +879,8 @@
       getDoc,
       updateDoc,
       onSnapshot,
-      arrayUnion
+      arrayUnion,
+      deleteField
     } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
     // =========================================================================
@@ -2089,8 +2090,20 @@
             swatch.style.background = p.color;
             const strong = document.createElement("strong");
             strong.textContent = p.name;
+            strong.style.flex = "1";
             div.appendChild(swatch);
             div.appendChild(strong);
+            if (state.isHost && p.isBot) {
+              const rm = document.createElement("button");
+              rm.className = "remove-btn";
+              rm.type = "button";
+              rm.title = "Bot entfernen";
+              rm.textContent = "×";
+              rm.addEventListener("click", () => {
+                if (state.roomRef) updateDoc(state.roomRef, { [`players.${p.id}`]: deleteField() });
+              });
+              div.appendChild(rm);
+            }
             list.appendChild(div);
           });
           $("btn-start-online").style.display = state.isHost ? "inline-flex" : "none";
