@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Fake Artist — Zeichen-Partyspiel</title>
+  <meta name="description" content="Fake Artist Browser-Multiplayer Partyspiel: Zeichnet gemeinsam ein geheimes Wort und entlarvt den Hochstapler. Lokal oder online spielbar.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #f6f2ea;
+      --paper: #fffdf9;
+      --ink: #1e1b18;
+      --muted: #6c655c;
+      --line: #e4ddd0;
+      --accent: #d94e34;
+      --accent-dark: #b63b24;
+      --teal: #1d7a74;
+      --warn-bg: #fff3e0;
+      --warn-ink: #8a4b08;
+      --shadow: 0 10px 30px rgba(30, 27, 24, 0.08);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      min-height: 100dvh;
+      overscroll-behavior: none;
+    }
+
+    body {
+      background-image: radial-gradient(rgba(30, 27, 24, 0.04) 1px, transparent 1px);
+      background-size: 20px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 780px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    header.topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .brand h1 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(1.5rem, 4vw, 2rem);
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .brand .tag {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+    }
+
+    .screen { display: none; flex-direction: column; gap: 16px; }
+    .screen.active { display: flex; }
+
+    h2 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.35rem;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+
+    p { margin: 0; color: var(--muted); line-height: 1.5; }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--bg);
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+    }
+
+    .mode-tab {
+      border: none;
+      background: transparent;
+      padding: 11px 12px;
+      border-radius: 9px;
+      font: inherit;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background 0.18s, color 0.18s, box-shadow 0.18s;
+    }
+
+    .mode-tab.active {
+      background: var(--paper);
+      color: var(--ink);
+      box-shadow: 0 2px 8px rgba(30, 27, 24, 0.08);
+    }
+
+    .btn {
+      border: none;
+      border-radius: 11px;
+      padding: 12px 18px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s, background 0.18s, opacity 0.18s;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-dark); }
+
+    .btn-secondary { background: var(--bg); color: var(--ink); border: 1px solid var(--line); }
+    .btn-secondary:hover:not(:disabled) { background: #ece5d8; }
+
+    .btn-teal { background: var(--teal); color: #fff; }
+    .btn-teal:hover:not(:disabled) { background: #16625d; }
+
+    .btn-icon {
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      border-radius: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    input[type="text"], select {
+      width: 100%;
+      padding: 11px 13px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      font: inherit;
+      font-size: 1rem;
+      color: var(--ink);
+    }
+
+    input[type="text"]:focus, select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1; min-width: 140px; }
+
+    .notice {
+      padding: 12px 14px;
+      border-radius: 11px;
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+      border: 1px solid #f2d3a8;
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+
+    .player-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .player-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+    }
+
+    .swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 2px solid rgba(0, 0, 0, 0.12);
+    }
+
+    .player-chip input {
+      border: none;
+      background: transparent;
+      padding: 4px 6px;
+      font-weight: 600;
+    }
+
+    .player-chip .remove-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.1rem;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
+
+    /* Reveal card */
+    .reveal-box {
+      text-align: center;
+      padding: 28px 18px;
+      border-radius: 14px;
+      background: var(--bg);
+      border: 1px dashed var(--line);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .secret-word {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: clamp(1.8rem, 6vw, 2.4rem);
+      color: var(--ink);
+      letter-spacing: -0.02em;
+    }
+
+    .secret-word.fake { color: var(--accent); }
+
+    /* Canvas stage */
+    .stage-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .turn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .timer-wrap {
+      width: 100%;
+      height: 8px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+    }
+
+    .timer-bar {
+      height: 100%;
+      width: 100%;
+      background: var(--teal);
+      transition: width 0.25s linear, background 0.25s;
+    }
+
+    .timer-bar.urgent { background: var(--accent); }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #ffffff;
+      border: 1.5px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: inset 0 2px 8px rgba(30, 27, 24, 0.04);
+    }
+
+    canvas#board {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .reaction-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .floating-emoji {
+      position: absolute;
+      bottom: 12px;
+      font-size: 1.8rem;
+      animation: floatUp 1.6s ease-out forwards;
+      user-select: none;
+    }
+
+    @keyframes floatUp {
+      0% { transform: translateY(0) scale(0.8); opacity: 0; }
+      15% { opacity: 1; transform: translateY(-16px) scale(1.1); }
+      100% { transform: translateY(-140px) scale(0.95); opacity: 0; }
+    }
+
+    .emoji-bar {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .emoji-btn {
+      border: 1px solid var(--line);
+      background: var(--paper);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 1.2rem;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s;
+    }
+
+    .emoji-btn:hover { background: var(--bg); transform: translateY(-1px); }
+
+    .vote-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+    }
+
+    .vote-card {
+      padding: 14px;
+      border-radius: 12px;
+      border: 1.5px solid var(--line);
+      background: var(--paper);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .vote-card:hover { background: var(--bg); }
+    .vote-card.selected { border-color: var(--accent); background: #fff4f1; }
+
+    .room-code-box {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 1.9rem;
+      letter-spacing: 0.18em;
+      text-align: center;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+    }
+
+    .muted-small { font-size: 0.84rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Fake Artist</h1>
+        <span class="tag">Partyspiel</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-sound" class="btn btn-secondary btn-icon" type="button" title="Sound an/aus">🔊 Sound</button>
+        <button id="btn-home" class="btn btn-secondary btn-icon" type="button" style="display:none;">Menü</button>
+      </div>
+    </header>
+
+    <!-- HOME / SETUP -->
+    <section id="screen-home" class="card screen active">
+      <div class="mode-tabs" role="tablist">
+        <button id="tab-local" class="mode-tab active" type="button">Lokal (Pass &amp; Play)</button>
+        <button id="tab-online" class="mode-tab" type="button">Online-Multiplayer</button>
+      </div>
+
+      <!-- LOCAL SETUP -->
+      <div id="panel-local" style="display:flex; flex-direction:column; gap:14px;">
+        <p>Alle zeichnen abwechselnd <strong>einen Strich</strong> zum geheimen Wort. Nur der <strong>Fake Artist</strong> kennt das Wort nicht – und versucht nicht aufzufallen.</p>
+
+        <div class="row">
+          <div class="field">
+            <label for="local-category">Kategorie</label>
+            <select id="local-category"></select>
+          </div>
+          <div class="field">
+            <label for="local-timer">Zeit pro Strich</label>
+            <select id="local-timer">
+              <option value="20">20 Sekunden</option>
+              <option value="30" selected>30 Sekunden</option>
+              <option value="45">45 Sekunden</option>
+              <option value="0">Kein Timer</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Spieler (3–8)</label>
+          <div id="local-players" class="player-list"></div>
+        </div>
+
+        <div class="row">
+          <button id="btn-add-player" class="btn btn-secondary" type="button">+ Spieler hinzufügen</button>
+          <button id="btn-start-local" class="btn btn-primary" type="button">Lokal starten</button>
+        </div>
+      </div>
+
+      <!-- ONLINE SETUP -->
+      <div id="panel-online" style="display:none; flex-direction:column; gap:14px;">
+        <div id="firebase-warning" class="notice" style="display:none;"></div>
+
+        <div class="field">
+          <label for="online-name">Dein Name</label>
+          <input id="online-name" type="text" maxlength="20" placeholder="z. B. Alex">
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="online-category">Kategorie (Host)</label>
+            <select id="online-category"></select>
+          </div>
+          <div class="field">
+            <label for="online-room-input">Raum-Code (zum Beitreten)</label>
+            <input id="online-room-input" type="text" maxlength="8" placeholder="z. B. A7K2M" style="text-transform:uppercase;">
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="btn-create-room" class="btn btn-primary" type="button">Raum erstellen</button>
+          <button id="btn-join-room" class="btn btn-teal" type="button">Raum beitreten</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONLINE LOBBY -->
+    <section id="screen-lobby" class="card screen">
+      <h2>Online-Lobby</h2>
+      <p>Teile diesen Code mit deinen Mitspielern (mind. 3 Spieler):</p>
+      <div id="lobby-code" class="room-code-box">-----</div>
+      <div id="lobby-players" class="player-list"></div>
+      <div class="row">
+        <button id="btn-copy-code" class="btn btn-secondary" type="button">Code kopieren</button>
+        <button id="btn-start-online" class="btn btn-primary" type="button" style="display:none;">Spiel starten</button>
+      </div>
+      <p id="lobby-wait-msg" class="muted-small" style="display:none;">Warte darauf, dass der Host das Spiel startet …</p>
+    </section>
+
+    <!-- REVEAL SCREEN -->
+    <section id="screen-reveal" class="card screen">
+      <div class="stage-meta">
+        <h2 id="reveal-title">Geheime Rolle</h2>
+        <span id="reveal-cat-badge" class="turn-pill"></span>
+      </div>
+      <div class="reveal-box">
+        <p id="reveal-prompt">Gib das Gerät weiter an:</p>
+        <div id="reveal-player-name" class="secret-word">Spieler</div>
+        <div id="reveal-secret" style="display:none; flex-direction:column; gap:8px; align-items:center;">
+          <span class="muted-small" id="reveal-role-hint"></span>
+          <div id="reveal-word" class="secret-word"></div>
+        </div>
+        <button id="btn-reveal-toggle" class="btn btn-primary" type="button">Wort anzeigen</button>
+        <button id="btn-reveal-next" class="btn btn-teal" type="button" style="display:none;">Verstanden, weiter</button>
+      </div>
+    </section>
+
+    <!-- DRAW SCREEN -->
+    <section id="screen-draw" class="card screen">
+      <div class="stage-meta">
+        <div class="turn-pill">
+          <span id="turn-swatch" class="swatch"></span>
+          <span id="turn-label">Am Zug: —</span>
+        </div>
+        <div class="row" style="flex:0 0 auto; gap:8px;">
+          <span id="round-badge" class="turn-pill">Runde 1 / 2</span>
+          <span id="timer-label" class="turn-pill">30s</span>
+        </div>
+      </div>
+
+      <div class="timer-wrap"><div id="timer-bar" class="timer-bar"></div></div>
+
+      <div class="canvas-wrap">
+        <canvas id="board" width="800" height="600"></canvas>
+        <div id="reaction-layer" class="reaction-layer"></div>
+      </div>
+
+      <div class="emoji-bar" aria-label="Emoji-Reaktionen">
+        <button class="emoji-btn" type="button" data-emoji="🔥">🔥</button>
+        <button class="emoji-btn" type="button" data-emoji="😂">😂</button>
+        <button class="emoji-btn" type="button" data-emoji="🤔">🤔</button>
+        <button class="emoji-btn" type="button" data-emoji="👀">👀</button>
+        <button class="emoji-btn" type="button" data-emoji="🎨">🎨</button>
+        <button class="emoji-btn" type="button" data-emoji="👏">👏</button>
+      </div>
+
+      <div class="row">
+        <span id="draw-hint" class="muted-small">Zeichne genau 1 zusammenhängenden Strich.</span>
+        <button id="btn-end-turn" class="btn btn-primary" type="button" style="flex:0 0 auto; display:none;">Strich beenden</button>
+      </div>
+    </section>
+
+    <!-- VOTE SCREEN -->
+    <section id="screen-vote" class="card screen">
+      <h2 id="vote-title">Wer ist der Fake Artist?</h2>
+      <p id="vote-subtitle">Diskutiert kurz über das Bild und stimmt ab!</p>
+      <div id="vote-grid" class="vote-grid"></div>
+      <button id="btn-confirm-vote" class="btn btn-primary" type="button" disabled>Stimme abgeben</button>
+    </section>
+
+    <!-- FAKE GUESS SCREEN -->
+    <section id="screen-guess" class="card screen">
+      <h2>Der Fake Artist wurde entlarvt!</h2>
+      <p id="guess-info">Letzte Chance: Errät der Fake Artist das geheime Wort, gewinnt er trotzdem!</p>
+      <div class="field">
+        <label for="guess-input">Geheimes Wort raten</label>
+        <input id="guess-input" type="text" maxlength="60" placeholder="Dein Tipp …">
+      </div>
+      <button id="btn-submit-guess" class="btn btn-primary" type="button">Tipp abgeben</button>
+    </section>
+
+    <!-- RESULT SCREEN -->
+    <section id="screen-result" class="card screen">
+      <h2 id="result-headline">Ergebnis</h2>
+      <p id="result-details"></p>
+      <div class="reveal-box">
+        <span class="muted-small">Geheimes Wort</span>
+        <div id="result-word" class="secret-word"></div>
+        <span id="result-fake" class="muted-small"></span>
+      </div>
+      <div class="row">
+        <button id="btn-play-again" class="btn btn-primary" type="button">Neue Runde</button>
+        <button id="btn-back-menu" class="btn btn-secondary" type="button">Hauptmenü</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // FIREBASE-KONFIGURATION (für Online-Multiplayer)
+    // Ersetze die Platzhalter mit den Werten aus deiner Firebase Console.
+    // Ohne Konfiguration funktioniert der Lokal/Pass-and-Play-Modus trotzdem.
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const FIREBASE_FALLBACK_MSG =
+      "Firebase-Config fehlt – bitte in index.html eintragen oder Lokal/Pass-and-Play nutzen.";
+
+    function isFirebaseConfigured() {
+      const vals = Object.values(firebaseConfig);
+      return vals.every((v) => typeof v === "string" && v.trim() !== "" && !v.includes("YOUR_"));
+    }
+
+    let db = null;
+    if (isFirebaseConfigured() && typeof firebase !== "undefined") {
+      try {
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        db = firebase.database();
+      } catch (err) {
+        console.warn("Firebase Init fehlgeschlagen:", err);
+        db = null;
+      }
+    }
+
+    // =========================================================================
+    // KATEGORIEN & WÖRTER
+    // =========================================================================
+    const CATEGORIES = {
+      "Tiere": ["Giraffe", "Pinguin", "Känguru", "Flamingo", "Krake", "Igel", "Chamäleon", "Faultier", "Wal", "Eule"],
+      "Essen & Trinken": ["Pizza", "Sushi", "Brezel", "Burger", "Croissant", "Spaghetti", "Eiswaffel", "Avocado", "Taco", "Kaffee"],
+      "Orte": ["Leuchtturm", "Pyramide", "Eiffelturm", "Vulkan", "Strand", "Zirkus", "Raumstation", "U-Bahn", "Schloss", "Campingplatz"],
+      "Filme & Serien": ["Pirat", "Superheld", "Zauberer", "Dinosaurier", "Roboter", "Vampir", "Astronaut", "Detektiv", "Drache", "Ninja"],
+      "Alltag": ["Regenschirm", "Fahrrad", "Kaffeemaschine", "Rucksack", "Brille", "Gitarre", "Wecker", "Schere", "Kopfhörer", "Schlüssel"],
+      "Berufe": ["Feuerwehr", "Koch", "Pilot", "Arzt", "Maler", "Gärtner", "Bäcker", "Taucher", "Zahnarzt", "DJ"]
+    };
+
+    const COLORS = ["#d94e34", "#1d7a74", "#2b59c3", "#d98c1f", "#8a3ffc", "#0f8b4c", "#c83e75", "#4b5563"];
+    const MAX_ROUNDS = 2;
+
+    // =========================================================================
+    // WEB-AUDIO SOUNDS
+    // =========================================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playTone(freq, duration = 0.12, type = "sine", vol = 0.08) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    const sfx = {
+      click: () => playTone(520, 0.06, "triangle", 0.05),
+      turn: () => { playTone(440, 0.1, "sine", 0.07); setTimeout(() => playTone(660, 0.14, "sine", 0.07), 90); },
+      tick: () => playTone(880, 0.04, "square", 0.03),
+      win: () => { [523, 659, 784].forEach((f, i) => setTimeout(() => playTone(f, 0.16, "triangle", 0.08), i * 110)); },
+      lose: () => { [392, 330, 262].forEach((f, i) => setTimeout(() => playTone(f, 0.18, "sawtooth", 0.05), i * 130)); }
+    };
+
+    // =========================================================================
+    // STATE
+    // =========================================================================
+    const state = {
+      mode: "local", // "local" | "online"
+      myId: "p_" + Math.random().toString(36).slice(2, 9),
+      roomCode: null,
+      roomRef: null,
+      isHost: false,
+      timerSeconds: 30,
+      timerInterval: null,
+      localPlayers: [
+        { id: "lp1", name: "Spieler 1", color: COLORS[0] },
+        { id: "lp2", name: "Spieler 2", color: COLORS[1] },
+        { id: "lp3", name: "Spieler 3", color: COLORS[2] },
+        { id: "lp4", name: "Spieler 4", color: COLORS[3] }
+      ],
+      game: null,
+      revealIndex: 0,
+      voteIndex: 0,
+      selectedVote: null,
+      hasDrawnThisTurn: false,
+      isDrawing: false,
+      currentStroke: null,
+      seenReactions: new Set()
+    };
+
+    // =========================================================================
+    // DOM HELPERS
+    // =========================================================================
+    const $ = (id) => document.getElementById(id);
+    const screens = ["home", "lobby", "reveal", "draw", "vote", "guess", "result"];
+
+    function showScreen(name) {
+      screens.forEach((s) => $("screen-" + s).classList.toggle("active", s === name));
+      $("btn-home").style.display = name === "home" ? "none" : "inline-flex";
+    }
+
+    function populateCategories() {
+      const opts = ["Zufällig", ...Object.keys(CATEGORIES)]
+        .map((c) => `<option value="${c}">${c}</option>`)
+        .join("");
+      $("local-category").innerHTML = opts;
+      $("online-category").innerHTML = opts;
+    }
+
+    function pickWord(catChoice) {
+      const keys = Object.keys(CATEGORIES);
+      const cat = catChoice && CATEGORIES[catChoice] ? catChoice : keys[Math.floor(Math.random() * keys.length)];
+      const words = CATEGORIES[cat];
+      const word = words[Math.floor(Math.random() * words.length)];
+      return { category: cat, secretWord: word };
+    }
+
+    function renderLocalPlayers() {
+      const container = $("local-players");
+      container.innerHTML = "";
+      state.localPlayers.forEach((p, idx) => {
+        const div = document.createElement("div");
+        div.className = "player-chip";
+        div.innerHTML = `
+          <span class="swatch" style="background:${p.color}"></span>
+          <input type="text" maxlength="20" value="${p.name}" aria-label="Name Spieler ${idx + 1}">
+          ${state.localPlayers.length > 3 ? '<button class="remove-btn" type="button" title="Entfernen">×</button>' : ""}
+        `;
+        div.querySelector("input").addEventListener("input", (e) => {
+          state.localPlayers[idx].name = e.target.value.trim() || `Spieler ${idx + 1}`;
+        });
+        const rm = div.querySelector(".remove-btn");
+        if (rm) {
+          rm.addEventListener("click", () => {
+            state.localPlayers.splice(idx, 1);
+            renderLocalPlayers();
+          });
+        }
+        container.appendChild(div);
+      });
+      $("btn-add-player").disabled = state.localPlayers.length >= 8;
+    }
+
+    // =========================================================================
+    // CANVAS DRAWING
+    // =========================================================================
+    const canvas = $("board");
+    const ctx = canvas.getContext("2d");
+
+    function redrawBoard(strokes = []) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 6;
+      const list = Array.isArray(strokes) ? strokes : Object.values(strokes || {});
+      list.forEach((s) => {
+        if (!s || !s.points || s.points.length < 2) return;
+        ctx.strokeStyle = s.color || "#1e1b18";
+        ctx.beginPath();
+        ctx.moveTo(s.points[0].x * canvas.width, s.points[0].y * canvas.height);
+        for (let i = 1; i < s.points.length; i++) {
+          ctx.lineTo(s.points[i].x * canvas.width, s.points[i].y * canvas.height);
+        }
+        ctx.stroke();
+      });
+    }
+
+    function getNormPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+      };
+    }
+
+    function canIDrawNow() {
+      if (!state.game || state.game.phase !== "draw") return false;
+      if (state.hasDrawnThisTurn) return false;
+      const players = getOrderedPlayers();
+      const active = players[state.game.turnIndex % players.length];
+      if (!active) return false;
+      return state.mode === "local" || active.id === state.myId;
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!canIDrawNow()) return;
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      const players = getOrderedPlayers();
+      const active = players[state.game.turnIndex % players.length];
+      state.isDrawing = true;
+      state.currentStroke = {
+        playerId: active.id,
+        color: active.color,
+        points: [getNormPoint(e)]
+      };
+      sfx.click();
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!state.isDrawing || !state.currentStroke) return;
+      e.preventDefault();
+      const pt = getNormPoint(e);
+      const prev = state.currentStroke.points[state.currentStroke.points.length - 1];
+      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.004) return;
+      state.currentStroke.points.push(pt);
+      const existing = state.game.strokes ? Object.values(state.game.strokes) : [];
+      redrawBoard([...existing, state.currentStroke]);
+    });
+
+    function finishStroke() {
+      if (!state.isDrawing || !state.currentStroke) return;
+      state.isDrawing = false;
+      const stroke = state.currentStroke;
+      state.currentStroke = null;
+      if (stroke.points.length < 2) return;
+      state.hasDrawnThisTurn = true;
+      commitStroke(stroke);
+    }
+
+    canvas.addEventListener("pointerup", finishStroke);
+    canvas.addEventListener("pointercancel", finishStroke);
+
+    function commitStroke(stroke) {
+      if (state.mode === "local") {
+        state.game.strokes.push(stroke);
+        advanceTurnLocal();
+      } else if (state.roomRef) {
+        state.roomRef.child("strokes").push(stroke);
+        advanceTurnOnline();
+      }
+    }
+
+    // =========================================================================
+    // EMOJI REACTIONS
+    // =========================================================================
+    function spawnFloatingEmoji(emoji) {
+      const el = document.createElement("div");
+      el.className = "floating-emoji";
+      el.textContent = emoji;
+      el.style.left = (15 + Math.random() * 70) + "%";
+      $("reaction-layer").appendChild(el);
+      setTimeout(() => el.remove(), 1700);
+    }
+
+    document.querySelectorAll(".emoji-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const emoji = btn.dataset.emoji;
+        sfx.click();
+        if (state.mode === "local") {
+          spawnFloatingEmoji(emoji);
+        } else if (state.roomRef) {
+          state.roomRef.child("reactions").push({ emoji, ts: Date.now() });
+        }
+      });
+    });
+
+    // =========================================================================
+    // TIMER
+    // =========================================================================
+    function stopTimer() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+    }
+
+    function startTimer(endsAt, totalSec) {
+      stopTimer();
+      if (!totalSec || totalSec <= 0) {
+        $("timer-label").textContent = "∞";
+        $("timer-bar").style.width = "100%";
+        $("timer-bar").classList.remove("urgent");
+        return;
+      }
+      let lastTickSec = -1;
+      const update = () => {
+        const leftMs = Math.max(0, endsAt - Date.now());
+        const leftSec = Math.ceil(leftMs / 1000);
+        const pct = Math.max(0, Math.min(100, (leftMs / (totalSec * 1000)) * 100));
+        $("timer-label").textContent = leftSec + "s";
+        $("timer-bar").style.width = pct + "%";
+        $("timer-bar").classList.toggle("urgent", leftSec <= 5);
+        if (leftSec <= 5 && leftSec > 0 && leftSec !== lastTickSec) {
+          lastTickSec = leftSec;
+          sfx.tick();
+        }
+        if (leftMs <= 0) {
+          stopTimer();
+          if (state.mode === "local") {
+            advanceTurnLocal();
+          } else if (state.isHost) {
+            advanceTurnOnline();
+          }
+        }
+      };
+      update();
+      state.timerInterval = setInterval(update, 250);
+    }
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function getOrderedPlayers() {
+      if (!state.game) return [];
+      if (Array.isArray(state.game.players)) return state.game.players;
+      return Object.entries(state.game.players || {})
+        .map(([id, p]) => ({ id, ...p }))
+        .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    }
+
+    function renderDrawUI() {
+      const players = getOrderedPlayers();
+      const active = players[state.game.turnIndex % players.length];
+      if (!active) return;
+      $("turn-swatch").style.background = active.color;
+      $("turn-label").textContent = `Am Zug: ${active.name}`;
+      $("round-badge").textContent = `Runde ${state.game.round} / ${MAX_ROUNDS}`;
+      redrawBoard(state.game.strokes || []);
+      const myTurn = canIDrawNow();
+      $("draw-hint").textContent = myTurn
+        ? "Du bist dran! Zeichne genau 1 zusammenhängenden Strich."
+        : `Warte auf ${active.name} …`;
+      $("btn-end-turn").style.display = myTurn ? "inline-flex" : "none";
+      startTimer(state.game.turnEndsAt, state.timerSeconds);
+    }
+
+    // =========================================================================
+    // LOCAL GAME FLOW
+    // =========================================================================
+    function startLocalGame() {
+      state.mode = "local";
+      state.timerSeconds = Number($("local-timer").value) || 0;
+      const { category, secretWord } = pickWord($("local-category").value);
+      const players = state.localPlayers.map((p) => ({ ...p }));
+      const fake = players[Math.floor(Math.random() * players.length)];
+      state.game = {
+        phase: "reveal",
+        category,
+        secretWord,
+        fakeId: fake.id,
+        players,
+        strokes: [],
+        votes: {},
+        turnIndex: 0,
+        round: 1,
+        turnEndsAt: 0
+      };
+      state.revealIndex = 0;
+      state.voteIndex = 0;
+      showLocalReveal();
+    }
+
+    function showLocalReveal() {
+      showScreen("reveal");
+      const p = state.game.players[state.revealIndex];
+      $("reveal-cat-badge").textContent = `Kategorie: ${state.game.category}`;
+      $("reveal-prompt").textContent = "Gib das Gerät weiter an:";
+      $("reveal-player-name").textContent = p.name;
+      $("reveal-secret").style.display = "none";
+      $("btn-reveal-toggle").style.display = "inline-flex";
+      $("btn-reveal-next").style.display = "none";
+    }
+
+    $("btn-reveal-toggle").addEventListener("click", () => {
+      sfx.click();
+      const p = state.mode === "local"
+        ? state.game.players[state.revealIndex]
+        : getOrderedPlayers().find((x) => x.id === state.myId);
+      if (!p) return;
+      const isFake = p.id === state.game.fakeId;
+      $("reveal-role-hint").textContent = isFake
+        ? "Du bist der FAKE ARTIST! Zeichne so mit, dass dich niemand erkennt."
+        : "Du bist ein Künstler. Dein geheimes Wort:";
+      $("reveal-word").textContent = isFake ? "FAKE ARTIST" : state.game.secretWord;
+      $("reveal-word").classList.toggle("fake", isFake);
+      $("reveal-secret").style.display = "flex";
+      $("btn-reveal-toggle").style.display = "none";
+      $("btn-reveal-next").style.display = "inline-flex";
+    });
+
+    $("btn-reveal-next").addEventListener("click", () => {
+      sfx.click();
+      if (state.mode === "local") {
+        state.revealIndex++;
+        if (state.revealIndex < state.game.players.length) {
+          showLocalReveal();
+        } else {
+          state.game.phase = "draw";
+          state.game.turnIndex = 0;
+          state.game.round = 1;
+          state.game.turnEndsAt = Date.now() + state.timerSeconds * 1000;
+          state.hasDrawnThisTurn = false;
+          showScreen("draw");
+          renderDrawUI();
+          sfx.turn();
+        }
+      } else {
+        showScreen("draw");
+        renderDrawUI();
+      }
+    });
+
+    function advanceTurnLocal() {
+      stopTimer();
+      state.hasDrawnThisTurn = false;
+      state.game.turnIndex++;
+      const totalTurns = state.game.players.length * MAX_ROUNDS;
+      if (state.game.turnIndex >= totalTurns) {
+        state.game.phase = "vote";
+        state.voteIndex = 0;
+        showVoteScreen();
+        return;
+      }
+      state.game.round = Math.floor(state.game.turnIndex / state.game.players.length) + 1;
+      state.game.turnEndsAt = Date.now() + state.timerSeconds * 1000;
+      renderDrawUI();
+      sfx.turn();
+    }
+
+    $("btn-end-turn").addEventListener("click", () => {
+      if (!canIDrawNow()) return;
+      state.hasDrawnThisTurn = true;
+      if (state.mode === "local") advanceTurnLocal();
+      else advanceTurnOnline();
+    });
+
+    // =========================================================================
+    // VOTING & GUESS & RESULT
+    // =========================================================================
+    function showVoteScreen() {
+      stopTimer();
+      showScreen("vote");
+      state.selectedVote = null;
+      $("btn-confirm-vote").disabled = true;
+      const players = getOrderedPlayers();
+      if (state.mode === "local") {
+        const voter = players[state.voteIndex];
+        $("vote-title").textContent = `${voter.name}: Wer ist der Fake Artist?`;
+      } else {
+        $("vote-title").textContent = "Wer ist der Fake Artist?";
+      }
+      const grid = $("vote-grid");
+      grid.innerHTML = "";
+      players.forEach((p) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "vote-card";
+        btn.innerHTML = `<span class="swatch" style="background:${p.color}"></span><span>${p.name}</span>`;
+        btn.addEventListener("click", () => {
+          sfx.click();
+          state.selectedVote = p.id;
+          grid.querySelectorAll(".vote-card").forEach((c) => c.classList.remove("selected"));
+          btn.classList.add("selected");
+          $("btn-confirm-vote").disabled = false;
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    $("btn-confirm-vote").addEventListener("click", () => {
+      if (!state.selectedVote) return;
+      sfx.click();
+      if (state.mode === "local") {
+        const voter = state.game.players[state.voteIndex];
+        state.game.votes[voter.id] = state.selectedVote;
+        state.voteIndex++;
+        if (state.voteIndex < state.game.players.length) {
+          showVoteScreen();
+        } else {
+          evaluateVotes();
+        }
+      } else if (state.roomRef) {
+        state.roomRef.child("votes").child(state.myId).set(state.selectedVote);
+        $("btn-confirm-vote").disabled = true;
+        $("vote-subtitle").textContent = "Stimme abgegeben – warte auf die anderen …";
+      }
+    });
+
+    function evaluateVotes() {
+      const counts = {};
+      Object.values(state.game.votes || {}).forEach((id) => {
+        counts[id] = (counts[id] || 0) + 1;
+      });
+      let topId = null;
+      let topCount = -1;
+      Object.entries(counts).forEach(([id, c]) => {
+        if (c > topCount) { topCount = c; topId = id; }
+      });
+
+      if (topId === state.game.fakeId) {
+        if (state.mode === "local") {
+          state.game.phase = "guess";
+          showGuessScreen();
+        } else if (state.isHost) {
+          state.roomRef.update({ phase: "guess" });
+        }
+      } else {
+        if (state.mode === "local") {
+          state.game.phase = "result";
+          state.game.winner = "fake";
+          showResultScreen("Der Fake Artist wurde nicht erkannt und gewinnt!");
+        } else if (state.isHost) {
+          state.roomRef.update({ phase: "result", winner: "fake" });
+        }
+      }
+    }
+
+    function showGuessScreen() {
+      showScreen("guess");
+      const players = getOrderedPlayers();
+      const fake = players.find((p) => p.id === state.game.fakeId);
+      $("guess-info").textContent = `${fake ? fake.name : "Der Fake Artist"} wurde entlarvt! Errät er/sie das Wort (${state.game.category}), gewinnt der Fake Artist trotzdem.`;
+      $("guess-input").value = "";
+      const canGuess = state.mode === "local" || state.myId === state.game.fakeId;
+      $("guess-input").disabled = !canGuess;
+      $("btn-submit-guess").disabled = !canGuess;
+    }
+
+    $("btn-submit-guess").addEventListener("click", () => {
+      const guess = $("guess-input").value.trim();
+      if (!guess) return;
+      const correct = guess.toLowerCase() === state.game.secretWord.toLowerCase();
+      const winner = correct ? "fake" : "artists";
+      if (state.mode === "local") {
+        state.game.winner = winner;
+        state.game.phase = "result";
+        showResultScreen(correct
+          ? `Volltreffer („${guess}“)! Der Fake Artist gewinnt!`
+          : `Daneben („${guess}“)! Die Künstler gewinnen!`);
+      } else if (state.roomRef) {
+        state.roomRef.update({ phase: "result", guess, winner });
+      }
+    });
+
+    function showResultScreen(detailText) {
+      stopTimer();
+      showScreen("result");
+      const players = getOrderedPlayers();
+      const fake = players.find((p) => p.id === state.game.fakeId);
+      const artistsWon = state.game.winner === "artists";
+      $("result-headline").textContent = artistsWon ? "🎉 Die Künstler gewinnen!" : "🕵️ Der Fake Artist gewinnt!";
+      $("result-details").textContent = detailText || "";
+      $("result-word").textContent = state.game.secretWord;
+      $("result-fake").textContent = `Fake Artist war: ${fake ? fake.name : "?"}`;
+      artistsWon ? sfx.win() : sfx.lose();
+    }
+
+    // =========================================================================
+    // ONLINE MULTIPLAYER (FIREBASE REALTIME DATABASE)
+    // =========================================================================
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let out = "";
+      for (let i = 0; i < 5; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function ensureFirebaseOrWarn() {
+      if (db) return true;
+      $("firebase-warning").textContent = FIREBASE_FALLBACK_MSG;
+      $("firebase-warning").style.display = "block";
+      return false;
+    }
+
+    function detachRoom() {
+      stopTimer();
+      if (state.roomRef) {
+        state.roomRef.off();
+        state.roomRef = null;
+      }
+      state.roomCode = null;
+      state.isHost = false;
+    }
+
+    function subscribeRoom(code) {
+      state.roomCode = code;
+      state.roomRef = db.ref("rooms/" + code);
+      state.seenReactions.clear();
+      state.roomRef.on("value", (snap) => {
+        const data = snap.val();
+        if (!data) return;
+        const prevPhase = state.game ? state.game.phase : null;
+        const prevTurn = state.game ? state.game.turnIndex : -1;
+        state.game = data;
+
+        // Floating reactions
+        if (data.reactions) {
+          Object.entries(data.reactions).forEach(([id, r]) => {
+            if (!state.seenReactions.has(id)) {
+              state.seenReactions.add(id);
+              if (Date.now() - (r.ts || 0) < 8000) spawnFloatingEmoji(r.emoji);
+            }
+          });
+        }
+
+        if (data.phase === "lobby") {
+          showScreen("lobby");
+          $("lobby-code").textContent = code;
+          const players = getOrderedPlayers();
+          const list = $("lobby-players");
+          list.innerHTML = "";
+          players.forEach((p) => {
+            const div = document.createElement("div");
+            div.className = "player-chip";
+            div.innerHTML = `<span class="swatch" style="background:${p.color}"></span><strong>${p.name}</strong>`;
+            list.appendChild(div);
+          });
+          $("btn-start-online").style.display = state.isHost ? "inline-flex" : "none";
+          $("btn-start-online").disabled = players.length < 3;
+          $("lobby-wait-msg").style.display = state.isHost ? "none" : "block";
+        } else if (data.phase === "draw") {
+          if (prevPhase !== "draw") {
+            // Show personal secret first, then "Verstanden, weiter" leads to draw
+            const me = getOrderedPlayers().find((p) => p.id === state.myId);
+            if (me) {
+              showScreen("reveal");
+              $("reveal-cat-badge").textContent = `Kategorie: ${data.category}`;
+              $("reveal-prompt").textContent = "Deine geheime Rolle:";
+              $("reveal-player-name").textContent = me.name;
+              $("reveal-secret").style.display = "none";
+              $("btn-reveal-toggle").style.display = "inline-flex";
+              $("btn-reveal-next").style.display = "none";
+            }
+          } else {
+            if (prevTurn !== data.turnIndex) {
+              state.hasDrawnThisTurn = false;
+              sfx.turn();
+            }
+            if ($("screen-draw").classList.contains("active")) renderDrawUI();
+          }
+        } else if (data.phase === "vote") {
+          if (prevPhase !== "vote") showVoteScreen();
+          const players = getOrderedPlayers();
+          const voteCount = Object.keys(data.votes || {}).length;
+          if (state.isHost && voteCount >= players.length) evaluateVotes();
+        } else if (data.phase === "guess") {
+          if (prevPhase !== "guess") showGuessScreen();
+        } else if (data.phase === "result") {
+          if (prevPhase !== "result") {
+            const msg = data.guess
+              ? (data.winner === "fake" ? `Volltreffer („${data.guess}“)!` : `Daneben („${data.guess}“)!`)
+              : "Der Fake Artist wurde nicht erkannt.";
+            showResultScreen(msg);
+          }
+        }
+      });
+    }
+
+    function advanceTurnOnline() {
+      const players = getOrderedPlayers();
+      const nextTurn = (state.game.turnIndex || 0) + 1;
+      const totalTurns = players.length * MAX_ROUNDS;
+      if (nextTurn >= totalTurns) {
+        state.roomRef.update({ phase: "vote" });
+      } else {
+        state.roomRef.update({
+          turnIndex: nextTurn,
+          round: Math.floor(nextTurn / players.length) + 1,
+          turnEndsAt: Date.now() + 30000
+        });
+      }
+    }
+
+    $("btn-create-room").addEventListener("click", async () => {
+      if (!ensureFirebaseOrWarn()) return;
+      const name = $("online-name").value.trim() || "Host";
+      const code = generateRoomCode();
+      state.mode = "online";
+      state.isHost = true;
+      state.timerSeconds = 30;
+      const { category, secretWord } = pickWord($("online-category").value);
+      await db.ref("rooms/" + code).set({
+        phase: "lobby",
+        category,
+        secretWord,
+        fakeId: "",
+        turnIndex: 0,
+        round: 1,
+        turnEndsAt: 0,
+        createdAt: Date.now(),
+        players: {
+          [state.myId]: { name, color: COLORS[0], joinedAt: Date.now() }
+        }
+      });
+      subscribeRoom(code);
+    });
+
+    $("btn-join-room").addEventListener("click", async () => {
+      if (!ensureFirebaseOrWarn()) return;
+      const code = $("online-room-input").value.trim().toUpperCase();
+      const name = $("online-name").value.trim() || "Spieler";
+      if (!/^[A-Z0-9]{4,8}$/.test(code)) {
+        $("firebase-warning").textContent = "Bitte einen gültigen Raum-Code eingeben.";
+        $("firebase-warning").style.display = "block";
+        return;
+      }
+      const snap = await db.ref("rooms/" + code).once("value");
+      if (!snap.exists()) {
+        $("firebase-warning").textContent = `Raum „${code}“ wurde nicht gefunden.`;
+        $("firebase-warning").style.display = "block";
+        return;
+      }
+      const data = snap.val();
+      const count = Object.keys(data.players || {}).length;
+      state.mode = "online";
+      state.isHost = false;
+      state.timerSeconds = 30;
+      await db.ref(`rooms/${code}/players/${state.myId}`).set({
+        name,
+        color: COLORS[count % COLORS.length],
+        joinedAt: Date.now()
+      });
+      subscribeRoom(code);
+    });
+
+    $("btn-start-online").addEventListener("click", () => {
+      if (!state.isHost || !state.roomRef) return;
+      const players = getOrderedPlayers();
+      if (players.length < 3) return;
+      const fake = players[Math.floor(Math.random() * players.length)];
+      state.roomRef.update({
+        phase: "draw",
+        fakeId: fake.id,
+        turnIndex: 0,
+        round: 1,
+        turnEndsAt: Date.now() + 30000
+      });
+    });
+
+    $("btn-copy-code").addEventListener("click", () => {
+      if (state.roomCode && navigator.clipboard) {
+        navigator.clipboard.writeText(state.roomCode);
+        $("btn-copy-code").textContent = "Kopiert!";
+        setTimeout(() => ($("btn-copy-code").textContent = "Code kopieren"), 1500);
+      }
+    });
+
+    // =========================================================================
+    // NAVIGATION & INIT
+    // =========================================================================
+    $("tab-local").addEventListener("click", () => {
+      $("tab-local").classList.add("active");
+      $("tab-online").classList.remove("active");
+      $("panel-local").style.display = "flex";
+      $("panel-online").style.display = "none";
+    });
+
+    $("tab-online").addEventListener("click", () => {
+      $("tab-online").classList.add("active");
+      $("tab-local").classList.remove("active");
+      $("panel-online").style.display = "flex";
+      $("panel-local").style.display = "none";
+      if (!db) {
+        $("firebase-warning").textContent = FIREBASE_FALLBACK_MSG;
+        $("firebase-warning").style.display = "block";
+      } else {
+        $("firebase-warning").style.display = "none";
+      }
+    });
+
+    $("btn-add-player").addEventListener("click", () => {
+      if (state.localPlayers.length >= 8) return;
+      const idx = state.localPlayers.length;
+      state.localPlayers.push({ id: "lp" + (idx + 1), name: `Spieler ${idx + 1}`, color: COLORS[idx % COLORS.length] });
+      renderLocalPlayers();
+    });
+
+    $("btn-start-local").addEventListener("click", startLocalGame);
+
+    $("btn-sound").addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      $("btn-sound").textContent = soundEnabled ? "🔊 Sound" : "🔇 Stumm";
+    });
+
+    function goHome() {
+      detachRoom();
+      state.game = null;
+      showScreen("home");
+    }
+
+    $("btn-home").addEventListener("click", goHome);
+    $("btn-back-menu").addEventListener("click", goHome);
+    $("btn-play-again").addEventListener("click", () => {
+      if (state.mode === "local") startLocalGame();
+      else goHome();
+    });
+
+    populateCategories();
+    renderLocalPlayers();
+  </script>
+</body>
+</html>

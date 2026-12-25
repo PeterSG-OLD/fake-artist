@@ -1,0 +1,66 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$roomCode": {
+        ".read": true,
+        ".write": true,
+        ".validate": "$roomCode.matches(/^[A-Z0-9]{4,8}$/) && newData.hasChildren(['phase', 'createdAt'])",
+        "phase": {
+          ".validate": "newData.isString() && newData.val().matches(/^(lobby|reveal|draw|vote|guess|result)$/)"
+        },
+        "category": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "secretWord": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "fakeId": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "turnIndex": {
+          ".validate": "newData.isNumber()"
+        },
+        "round": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4"
+        },
+        "turnEndsAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "players": {
+          "$playerId": {
+            ".validate": "newData.hasChildren(['name', 'color']) && newData.child('name').isString() && newData.child('name').val().length <= 24"
+          }
+        },
+        "strokes": {
+          "$strokeId": {
+            ".validate": "newData.hasChildren(['playerId', 'color', 'points'])"
+          }
+        },
+        "votes": {
+          "$voterId": {
+            ".validate": "newData.isString() && newData.val().length <= 64"
+          }
+        },
+        "reactions": {
+          "$reactionId": {
+            ".validate": "newData.hasChildren(['emoji', 'ts']) && newData.child('emoji').isString() && newData.child('emoji').val().length <= 8"
+          }
+        },
+        "guess": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "winner": {
+          ".validate": "newData.isString() && newData.val().length <= 32"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}
