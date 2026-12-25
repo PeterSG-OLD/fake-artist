@@ -583,6 +583,16 @@
 
         <div class="row">
           <div class="field">
+            <label for="local-rounds">Runden (Striche/Spieler)</label>
+            <select id="local-rounds">
+              <option value="1">1 Runde</option>
+              <option value="2" selected>2 Runden (Standard)</option>
+              <option value="3">3 Runden</option>
+              <option value="4">4 Runden</option>
+              <option value="5">5 Runden</option>
+            </select>
+          </div>
+          <div class="field">
             <label for="local-fakers">Anzahl Fake Artists</label>
             <select id="local-fakers"></select>
           </div>
@@ -637,6 +647,16 @@
               <option value="0.9">Lang</option>
               <option value="0.55">Mittel</option>
               <option value="0.3">Kurz</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="online-rounds">Runden (Host)</label>
+            <select id="online-rounds">
+              <option value="1">1 Runde</option>
+              <option value="2" selected>2 Runden</option>
+              <option value="3">3 Runden</option>
+              <option value="4">4 Runden</option>
+              <option value="5">5 Runden</option>
             </select>
           </div>
           <div class="field">
@@ -1779,7 +1799,8 @@
       state.mode = "local";
       const mods = getSelectedMods();
       const timerSec = mods.blitz ? 10 : (Number($("local-timer").value) || 0);
-      const maxRounds = mods.suddenDeath ? 1 : (mods.blitz ? 3 : MAX_ROUNDS);
+      const baseRounds = Number($("local-rounds").value) || MAX_ROUNDS;
+      const maxRounds = mods.suddenDeath ? 1 : (mods.blitz ? Math.max(3, baseRounds) : baseRounds);
       const inkLimit = Number($("local-ink").value) || 0;
       state.timerSeconds = timerSec;
       const { category, secretWord, fakeWord } = pickWord($("local-category").value, mods);
@@ -2215,7 +2236,8 @@
       const code = generateRoomCode();
       const mods = getSelectedMods();
       const timerSec = mods.blitz ? 10 : (Number($("online-timer").value) || 0);
-      const maxRounds = mods.suddenDeath ? 1 : (mods.blitz ? 3 : MAX_ROUNDS);
+      const baseRounds = Number($("online-rounds").value) || MAX_ROUNDS;
+      const maxRounds = mods.suddenDeath ? 1 : (mods.blitz ? Math.max(3, baseRounds) : baseRounds);
       const inkLimit = Number($("online-ink").value) || 0;
       state.mode = "online";
       state.isHost = true;
