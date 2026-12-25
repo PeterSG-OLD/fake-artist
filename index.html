@@ -472,6 +472,51 @@
 
     .switch input:checked + .slider { background: var(--teal); }
     .switch input:checked + .slider::before { transform: translateX(20px); }
+
+    /* Game description & rules */
+    details.rules-box {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    details.rules-box summary {
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: var(--ink);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    details.rules-box summary::-webkit-details-marker { display: none; }
+    details.rules-box summary::after { content: "▾"; color: var(--muted); font-size: 1rem; transition: transform 0.2s; }
+    details.rules-box[open] summary::after { transform: rotate(180deg); }
+
+    .rules-content {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .rules-content ol {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .rules-content strong { color: var(--ink); }
   </style>
 </head>
 <body>
@@ -489,6 +534,19 @@
 
     <!-- HOME / SETUP -->
     <section id="screen-home" class="card screen active">
+      <details class="rules-box" open>
+        <summary>📖 Spielbeschreibung &amp; Spielweise</summary>
+        <div class="rules-content">
+          <p><strong>Fake Artist</strong> ist ein Zeichen- &amp; Bluff-Partyspiel für 3–8 Personen. Alle zeichnen gemeinsam ein Bild zu einem geheimen Wort – doch ein Hochstapler (der <strong>Fake Artist</strong>) kennt das Wort nicht und versucht, unentdeckt mitzuzeichnen.</p>
+          <ol>
+            <li><strong>Geheimes Wort:</strong> Alle Künstler sehen dasselbe Wort aus der gewählten Kategorie. Der Fake Artist kennt nur die Kategorie (oder im <em>Undercover-Mod</em> ein ähnliches Wort).</li>
+            <li><strong>Zeichnen (2 Runden):</strong> Reihum malt jeder genau <strong>einen zusammenhängenden Strich</strong>. Zeichne klar genug, um nicht verdächtig zu wirken – aber nicht zu eindeutig, damit der Fake Artist das Wort nicht errät!</li>
+            <li><strong>Abstimmen:</strong> Nach der letzten Runde diskutiert ihr kurz über das Bild und stimmt ab, wer der Fake Artist ist.</li>
+            <li><strong>Auflösung &amp; letzte Chance:</strong> Wird der Fake Artist entlarvt, darf er einmal das geheime Wort raten. Errät er es, gewinnt er trotzdem – sonst gewinnen die Künstler!</li>
+          </ol>
+        </div>
+      </details>
+
       <div class="mode-tabs" role="tablist">
         <button id="tab-local" class="mode-tab active" type="button">Lokal (Pass &amp; Play)</button>
         <button id="tab-online" class="mode-tab" type="button">Online-Multiplayer</button>
@@ -496,7 +554,6 @@
 
       <!-- LOCAL SETUP -->
       <div id="panel-local" style="display:flex; flex-direction:column; gap:14px;">
-        <p>Alle zeichnen abwechselnd <strong>einen Strich</strong> zum geheimen Wort. Nur der <strong>Fake Artist</strong> kennt das Wort nicht – und versucht nicht aufzufallen.</p>
 
         <div class="row">
           <div class="field">
