@@ -405,6 +405,73 @@
     }
 
     .muted-small { font-size: 0.84rem; color: var(--muted); }
+
+    /* Mods On/Off toggles */
+    .mods-box {
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mods-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .mod-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+    }
+
+    .mod-info { display: flex; flex-direction: column; gap: 2px; }
+    .mod-name { font-size: 0.92rem; font-weight: 600; color: var(--ink); }
+    .mod-desc { font-size: 0.78rem; color: var(--muted); }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input { opacity: 0; width: 0; height: 0; }
+
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: #cfc7ba;
+      border-radius: 999px;
+      transition: background 0.2s;
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: transform 0.2s;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    .switch input:checked + .slider { background: var(--teal); }
+    .switch input:checked + .slider::before { transform: translateX(20px); }
   </style>
 </head>
 <body>
@@ -439,10 +506,19 @@
           <div class="field">
             <label for="local-timer">Zeit pro Strich</label>
             <select id="local-timer">
-              <option value="20">20 Sekunden</option>
+              <option value="15">15 Sekunden</option>
               <option value="30" selected>30 Sekunden</option>
               <option value="45">45 Sekunden</option>
               <option value="0">Kein Timer</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="local-ink">Strichlänge (Tinte)</label>
+            <select id="local-ink">
+              <option value="0" selected>Unbegrenzt</option>
+              <option value="0.9">Lang</option>
+              <option value="0.55">Mittel</option>
+              <option value="0.3">Kurz</option>
             </select>
           </div>
         </div>
@@ -462,15 +538,10 @@
       <div id="panel-online" style="display:none; flex-direction:column; gap:14px;">
         <div id="firebase-warning" class="notice" style="display:none;"></div>
 
-        <div class="field">
-          <label for="online-name">Dein Name</label>
-          <input id="online-name" type="text" maxlength="20" placeholder="z. B. Alex">
-        </div>
-
         <div class="row">
           <div class="field">
-            <label for="online-category">Kategorie (Host)</label>
-            <select id="online-category"></select>
+            <label for="online-name">Dein Name</label>
+            <input id="online-name" type="text" maxlength="20" placeholder="z. B. Alex">
           </div>
           <div class="field">
             <label for="online-room-input">Raum-Code (zum Beitreten)</label>
@@ -479,8 +550,89 @@
         </div>
 
         <div class="row">
+          <div class="field">
+            <label for="online-category">Kategorie (Host)</label>
+            <select id="online-category"></select>
+          </div>
+          <div class="field">
+            <label for="online-timer">Zeit pro Strich (Host)</label>
+            <select id="online-timer">
+              <option value="15">15 Sekunden</option>
+              <option value="30" selected>30 Sekunden</option>
+              <option value="45">45 Sekunden</option>
+              <option value="0">Kein Timer</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="online-ink">Strichlänge (Host)</label>
+            <select id="online-ink">
+              <option value="0" selected>Unbegrenzt</option>
+              <option value="0.9">Lang</option>
+              <option value="0.55">Mittel</option>
+              <option value="0.3">Kurz</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
           <button id="btn-create-room" class="btn btn-primary" type="button">Raum erstellen</button>
           <button id="btn-join-room" class="btn btn-teal" type="button">Raum beitreten</button>
+        </div>
+      </div>
+
+      <!-- MODS (ON / OFF) -->
+      <div class="mods-box">
+        <div class="mods-title">Spiel-Mods (On / Off)</div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">🕵️ Undercover-Mod</span>
+            <span class="mod-desc">Fake Artist erhält ein ähnliches Wort derselben Kategorie</span>
+          </div>
+          <label class="switch"><input id="mod-undercover" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">👻 Unsichtbare Tinte</span>
+            <span class="mod-desc">Striche verschwinden beim Zeichnen – Enthüllung bei Abstimmung</span>
+          </div>
+          <label class="switch"><input id="mod-blind" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">⚡ Blitz-Modus</span>
+            <span class="mod-desc">10 Sekunden pro Strich &amp; 3 schnelle Runden</span>
+          </div>
+          <label class="switch"><input id="mod-blitz" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">👯 2 Fake Artists</span>
+            <span class="mod-desc">Ab 5 Spielern gibt es zwei Hochstapler</span>
+          </div>
+          <label class="switch"><input id="mod-two-fakes" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">✍️ Eigenes Wort</span>
+            <span class="mod-desc">Kategorie &amp; geheimes Wort selbst festlegen</span>
+          </div>
+          <label class="switch"><input id="mod-custom-word" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div id="custom-word-fields" class="row" style="display:none;">
+          <div class="field">
+            <label for="custom-category">Eigene Kategorie</label>
+            <input id="custom-category" type="text" maxlength="40" placeholder="z. B. Urlaub">
+          </div>
+          <div class="field">
+            <label for="custom-word">Eigenes geheimes Wort</label>
+            <input id="custom-word" type="text" maxlength="50" placeholder="z. B. Wohnmobil">
+          </div>
         </div>
       </div>
     </section>
@@ -524,6 +676,7 @@
           <span id="turn-label">Am Zug: —</span>
         </div>
         <div class="row" style="flex:0 0 auto; gap:8px;">
+          <span id="ink-badge" class="turn-pill" style="display:none;">🖋️ 100%</span>
           <span id="round-badge" class="turn-pill">Runde 1 / 2</span>
           <span id="timer-label" class="turn-pill">30s</span>
         </div>
@@ -555,6 +708,9 @@
     <section id="screen-vote" class="card screen">
       <h2 id="vote-title">Wer ist der Fake Artist?</h2>
       <p id="vote-subtitle">Diskutiert kurz über das Bild und stimmt ab!</p>
+      <div id="vote-preview-wrap" class="canvas-wrap" style="display:none;">
+        <canvas id="vote-preview" width="800" height="600" style="width:100%; height:100%; display:block;"></canvas>
+      </div>
       <div id="vote-grid" class="vote-grid"></div>
       <button id="btn-confirm-vote" class="btn btn-primary" type="button" disabled>Stimme abgeben</button>
     </section>
@@ -724,12 +880,49 @@
       $("online-category").innerHTML = opts;
     }
 
-    function pickWord(catChoice) {
+    function getSelectedMods() {
+      return {
+        undercover: $("mod-undercover").checked,
+        blind: $("mod-blind").checked,
+        blitz: $("mod-blitz").checked,
+        twoFakes: $("mod-two-fakes").checked,
+        customWord: $("mod-custom-word").checked
+      };
+    }
+
+    function pickWord(catChoice, mods = {}) {
+      if (mods.customWord) {
+        const customW = $("custom-word").value.trim();
+        const customC = $("custom-category").value.trim() || "Eigenes Wort";
+        if (customW) {
+          return { category: customC, secretWord: customW, fakeWord: "" };
+        }
+      }
       const keys = Object.keys(CATEGORIES);
       const cat = catChoice && CATEGORIES[catChoice] ? catChoice : keys[Math.floor(Math.random() * keys.length)];
       const words = CATEGORIES[cat];
-      const word = words[Math.floor(Math.random() * words.length)];
-      return { category: cat, secretWord: word };
+      const idx = Math.floor(Math.random() * words.length);
+      const word = words[idx];
+      let fakeWord = "";
+      if (mods.undercover && words.length > 1) {
+        const others = words.filter((_, i) => i !== idx);
+        fakeWord = others[Math.floor(Math.random() * others.length)];
+      }
+      return { category: cat, secretWord: word, fakeWord };
+    }
+
+    function pickFakeIds(players, mods = {}) {
+      const shuffled = [...players].sort(() => Math.random() - 0.5);
+      const count = mods.twoFakes && players.length >= 5 ? 2 : 1;
+      return shuffled.slice(0, count).map((p) => p.id);
+    }
+
+    function isPlayerFake(playerId) {
+      if (!state.game) return false;
+      if (Array.isArray(state.game.fakeIds) && state.game.fakeIds.length) {
+        return state.game.fakeIds.includes(playerId);
+      }
+      return state.game.fakeId === playerId;
     }
 
     function renderLocalPlayers() {
@@ -764,25 +957,42 @@
     const canvas = $("board");
     const ctx = canvas.getContext("2d");
 
-    function redrawBoard(strokes = []) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = 6;
+    function redrawBoard(strokes = [], targetCanvas = canvas) {
+      const tCtx = targetCanvas.getContext("2d");
+      tCtx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+      if (targetCanvas === canvas && state.game && state.game.mods && state.game.mods.blind && state.game.phase === "draw") {
+        return;
+      }
+      tCtx.lineCap = "round";
+      tCtx.lineJoin = "round";
+      tCtx.lineWidth = 6;
       const list = Array.isArray(strokes) ? strokes : Object.values(strokes || {});
       list.forEach((s) => {
         if (!s || !s.points || s.points.length < 2) return;
-        ctx.strokeStyle = s.color || "#1e1b18";
-        ctx.beginPath();
-        ctx.moveTo(s.points[0].x * canvas.width, s.points[0].y * canvas.height);
+        tCtx.strokeStyle = s.color || "#1e1b18";
+        tCtx.beginPath();
+        tCtx.moveTo(s.points[0].x * targetCanvas.width, s.points[0].y * targetCanvas.height);
         for (let i = 1; i < s.points.length; i++) {
-          ctx.lineTo(s.points[i].x * canvas.width, s.points[i].y * canvas.height);
+          tCtx.lineTo(s.points[i].x * targetCanvas.width, s.points[i].y * targetCanvas.height);
         }
-        ctx.stroke();
+        tCtx.stroke();
       });
     }
 
     let cachedCanvasRect = null;
+    let currentStrokeLen = 0;
+
+    function updateInkBadge() {
+      const limit = (state.game && state.game.inkLimit) || 0;
+      const badge = $("ink-badge");
+      if (!limit || limit <= 0) {
+        badge.style.display = "none";
+        return;
+      }
+      badge.style.display = "inline-flex";
+      const pct = Math.max(0, Math.round((1 - currentStrokeLen / limit) * 100));
+      badge.textContent = `🖋️ ${pct}%`;
+    }
 
     function getNormPoint(e) {
       const rect = cachedCanvasRect || canvas.getBoundingClientRect();
@@ -806,6 +1016,8 @@
       e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
       cachedCanvasRect = canvas.getBoundingClientRect();
+      currentStrokeLen = 0;
+      updateInkBadge();
       const players = getOrderedPlayers();
       const active = players[state.game.turnIndex % players.length];
       state.isDrawing = true;
@@ -828,19 +1040,29 @@
       const pt = getNormPoint(e);
       const pts = state.currentStroke.points;
       const prev = pts[pts.length - 1];
-      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.005) return;
+      const dist = Math.hypot(pt.x - prev.x, pt.y - prev.y);
+      if (dist < 0.005) return;
       pts.push(pt);
+      currentStrokeLen += dist;
       // Incremental segment draw (no full board clear/redraw per move -> smooth on iPhone X)
       ctx.beginPath();
       ctx.moveTo(prev.x * canvas.width, prev.y * canvas.height);
       ctx.lineTo(pt.x * canvas.width, pt.y * canvas.height);
       ctx.stroke();
+      const limit = (state.game && state.game.inkLimit) || 0;
+      if (limit > 0) {
+        updateInkBadge();
+        if (currentStrokeLen >= limit) {
+          finishStroke();
+        }
+      }
     });
 
     function finishStroke() {
       if (!state.isDrawing || !state.currentStroke) return;
       state.isDrawing = false;
       cachedCanvasRect = null;
+      currentStrokeLen = 0;
       const stroke = state.currentStroke;
       state.currentStroke = null;
       if (stroke.points.length < 2) return;
@@ -950,16 +1172,21 @@
       const players = getOrderedPlayers();
       const active = players[state.game.turnIndex % players.length];
       if (!active) return;
+      const maxRounds = state.game.maxRounds || MAX_ROUNDS;
+      const timerSec = typeof state.game.timerSeconds === "number" ? state.game.timerSeconds : state.timerSeconds;
       $("turn-swatch").style.background = active.color;
       $("turn-label").textContent = `Am Zug: ${active.name}`;
-      $("round-badge").textContent = `Runde ${state.game.round} / ${MAX_ROUNDS}`;
+      $("round-badge").textContent = `Runde ${state.game.round} / ${maxRounds}`;
+      currentStrokeLen = 0;
+      updateInkBadge();
       redrawBoard(state.game.strokes || []);
       const myTurn = canIDrawNow();
+      const blindNote = state.game.mods && state.game.mods.blind ? " (👻 Unsichtbare Tinte aktiv)" : "";
       $("draw-hint").textContent = myTurn
-        ? "Du bist dran! Zeichne genau 1 zusammenhängenden Strich."
-        : `Warte auf ${active.name} …`;
+        ? "Du bist dran! Zeichne genau 1 zusammenhängenden Strich." + blindNote
+        : `Warte auf ${active.name} …` + blindNote;
       $("btn-end-turn").style.display = myTurn ? "inline-flex" : "none";
-      startTimer(state.game.turnEndsAt, state.timerSeconds);
+      startTimer(state.game.turnEndsAt, timerSec);
     }
 
     // =========================================================================
@@ -967,15 +1194,25 @@
     // =========================================================================
     function startLocalGame() {
       state.mode = "local";
-      state.timerSeconds = Number($("local-timer").value) || 0;
-      const { category, secretWord } = pickWord($("local-category").value);
+      const mods = getSelectedMods();
+      const timerSec = mods.blitz ? 10 : (Number($("local-timer").value) || 0);
+      const maxRounds = mods.blitz ? 3 : MAX_ROUNDS;
+      const inkLimit = Number($("local-ink").value) || 0;
+      state.timerSeconds = timerSec;
+      const { category, secretWord, fakeWord } = pickWord($("local-category").value, mods);
       const players = state.localPlayers.map((p) => ({ ...p }));
-      const fake = players[Math.floor(Math.random() * players.length)];
+      const fakeIds = pickFakeIds(players, mods);
       state.game = {
         phase: "reveal",
         category,
         secretWord,
-        fakeId: fake.id,
+        fakeWord,
+        fakeId: fakeIds[0],
+        fakeIds,
+        mods,
+        maxRounds,
+        timerSeconds: timerSec,
+        inkLimit,
         players,
         strokes: [],
         votes: {},
@@ -1005,12 +1242,21 @@
         ? state.game.players[state.revealIndex]
         : getOrderedPlayers().find((x) => x.id === state.myId);
       if (!p) return;
-      const isFake = p.id === state.game.fakeId;
-      $("reveal-role-hint").textContent = isFake
-        ? "Du bist der FAKE ARTIST! Zeichne so mit, dass dich niemand erkennt."
-        : "Du bist ein Künstler. Dein geheimes Wort:";
-      $("reveal-word").textContent = isFake ? "FAKE ARTIST" : state.game.secretWord;
-      $("reveal-word").classList.toggle("fake", isFake);
+      const isFake = isPlayerFake(p.id);
+      const isUndercover = Boolean(state.game.mods && state.game.mods.undercover && state.game.fakeWord);
+      if (isFake && isUndercover) {
+        $("reveal-role-hint").textContent = "Dein geheimes Wort (Undercover-Mod aktiv!):";
+        $("reveal-word").textContent = state.game.fakeWord;
+        $("reveal-word").classList.remove("fake");
+      } else if (isFake) {
+        $("reveal-role-hint").textContent = "Du bist der FAKE ARTIST! Zeichne so mit, dass dich niemand erkennt.";
+        $("reveal-word").textContent = "FAKE ARTIST";
+        $("reveal-word").classList.add("fake");
+      } else {
+        $("reveal-role-hint").textContent = "Du bist ein Künstler. Dein geheimes Wort:";
+        $("reveal-word").textContent = state.game.secretWord;
+        $("reveal-word").classList.remove("fake");
+      }
       $("reveal-secret").style.display = "flex";
       $("btn-reveal-toggle").style.display = "none";
       $("btn-reveal-next").style.display = "inline-flex";
@@ -1026,7 +1272,7 @@
           state.game.phase = "draw";
           state.game.turnIndex = 0;
           state.game.round = 1;
-          state.game.turnEndsAt = Date.now() + state.timerSeconds * 1000;
+          state.game.turnEndsAt = Date.now() + (state.game.timerSeconds || 0) * 1000;
           state.hasDrawnThisTurn = false;
           showScreen("draw");
           renderDrawUI();
@@ -1042,7 +1288,8 @@
       stopTimer();
       state.hasDrawnThisTurn = false;
       state.game.turnIndex++;
-      const totalTurns = state.game.players.length * MAX_ROUNDS;
+      const maxRounds = state.game.maxRounds || MAX_ROUNDS;
+      const totalTurns = state.game.players.length * maxRounds;
       if (state.game.turnIndex >= totalTurns) {
         state.game.phase = "vote";
         state.voteIndex = 0;
@@ -1050,7 +1297,7 @@
         return;
       }
       state.game.round = Math.floor(state.game.turnIndex / state.game.players.length) + 1;
-      state.game.turnEndsAt = Date.now() + state.timerSeconds * 1000;
+      state.game.turnEndsAt = Date.now() + (state.game.timerSeconds || 0) * 1000;
       renderDrawUI();
       sfx.turn();
     }
@@ -1070,6 +1317,13 @@
       showScreen("vote");
       state.selectedVote = null;
       $("btn-confirm-vote").disabled = true;
+      const previewWrap = $("vote-preview-wrap");
+      if (state.game && state.game.mods && state.game.mods.blind) {
+        previewWrap.style.display = "block";
+        redrawBoard(state.game.strokes || [], $("vote-preview"));
+      } else {
+        previewWrap.style.display = "none";
+      }
       const players = getOrderedPlayers();
       if (state.mode === "local") {
         const voter = players[state.voteIndex];
@@ -1125,7 +1379,7 @@
         if (c > topCount) { topCount = c; topId = id; }
       });
 
-      if (topId === state.game.fakeId) {
+      if (isPlayerFake(topId)) {
         if (state.mode === "local") {
           state.game.phase = "guess";
           showGuessScreen();
@@ -1146,10 +1400,10 @@
     function showGuessScreen() {
       showScreen("guess");
       const players = getOrderedPlayers();
-      const fake = players.find((p) => p.id === state.game.fakeId);
-      $("guess-info").textContent = `${fake ? fake.name : "Der Fake Artist"} wurde entlarvt! Errät er/sie das Wort (${state.game.category}), gewinnt der Fake Artist trotzdem.`;
+      const fakes = players.filter((p) => isPlayerFake(p.id)).map((p) => p.name).join(" & ");
+      $("guess-info").textContent = `${fakes || "Der Fake Artist"} wurde entlarvt! Errät er/sie das Wort (${state.game.category}), gewinnt der Fake Artist trotzdem.`;
       $("guess-input").value = "";
-      const canGuess = state.mode === "local" || state.myId === state.game.fakeId;
+      const canGuess = state.mode === "local" || isPlayerFake(state.myId);
       $("guess-input").disabled = !canGuess;
       $("btn-submit-guess").disabled = !canGuess;
     }
@@ -1174,12 +1428,13 @@
       stopTimer();
       showScreen("result");
       const players = getOrderedPlayers();
-      const fake = players.find((p) => p.id === state.game.fakeId);
+      const fakes = players.filter((p) => isPlayerFake(p.id)).map((p) => p.name).join(" & ");
       const artistsWon = state.game.winner === "artists";
       $("result-headline").textContent = artistsWon ? "🎉 Die Künstler gewinnen!" : "🕵️ Der Fake Artist gewinnt!";
       $("result-details").textContent = detailText || "";
       $("result-word").textContent = state.game.secretWord;
-      $("result-fake").textContent = `Fake Artist war: ${fake ? fake.name : "?"}`;
+      const ucInfo = state.game.fakeWord ? ` (Undercover-Wort: ${state.game.fakeWord})` : "";
+      $("result-fake").textContent = `Fake Artist: ${fakes || "?"}${ucInfo}`;
       artistsWon ? sfx.win() : sfx.lose();
     }
 
@@ -1292,14 +1547,16 @@
     function advanceTurnOnline() {
       const players = getOrderedPlayers();
       const nextTurn = (state.game.turnIndex || 0) + 1;
-      const totalTurns = players.length * MAX_ROUNDS;
+      const maxRounds = state.game.maxRounds || MAX_ROUNDS;
+      const timerSec = typeof state.game.timerSeconds === "number" ? state.game.timerSeconds : 30;
+      const totalTurns = players.length * maxRounds;
       if (nextTurn >= totalTurns) {
         updateDoc(state.roomRef, { phase: "vote" });
       } else {
         updateDoc(state.roomRef, {
           turnIndex: nextTurn,
           round: Math.floor(nextTurn / players.length) + 1,
-          turnEndsAt: Date.now() + 30000
+          turnEndsAt: Date.now() + timerSec * 1000
         });
       }
     }
@@ -1308,16 +1565,26 @@
       if (!ensureFirebaseOrWarn()) return;
       const name = $("online-name").value.trim() || "Host";
       const code = generateRoomCode();
+      const mods = getSelectedMods();
+      const timerSec = mods.blitz ? 10 : (Number($("online-timer").value) || 0);
+      const maxRounds = mods.blitz ? 3 : MAX_ROUNDS;
+      const inkLimit = Number($("online-ink").value) || 0;
       state.mode = "online";
       state.isHost = true;
-      state.timerSeconds = 30;
-      const { category, secretWord } = pickWord($("online-category").value);
+      state.timerSeconds = timerSec;
+      const { category, secretWord, fakeWord } = pickWord($("online-category").value, mods);
       try {
         await setDoc(doc(db, "rooms", code), {
           phase: "lobby",
           category,
           secretWord,
+          fakeWord,
           fakeId: "",
+          fakeIds: [],
+          mods,
+          maxRounds,
+          timerSeconds: timerSec,
+          inkLimit,
           turnIndex: 0,
           round: 1,
           turnEndsAt: 0,
@@ -1357,7 +1624,7 @@
         const count = Object.keys(data.players || {}).length;
         state.mode = "online";
         state.isHost = false;
-        state.timerSeconds = 30;
+        state.timerSeconds = typeof data.timerSeconds === "number" ? data.timerSeconds : 30;
         await updateDoc(ref, {
           [`players.${state.myId}`]: {
             name,
@@ -1376,14 +1643,21 @@
       if (!state.isHost || !state.roomRef) return;
       const players = getOrderedPlayers();
       if (players.length < 3) return;
-      const fake = players[Math.floor(Math.random() * players.length)];
+      const mods = (state.game && state.game.mods) || {};
+      const timerSec = typeof state.game.timerSeconds === "number" ? state.game.timerSeconds : 30;
+      const fakeIds = pickFakeIds(players, mods);
       updateDoc(state.roomRef, {
         phase: "draw",
-        fakeId: fake.id,
+        fakeId: fakeIds[0],
+        fakeIds,
         turnIndex: 0,
         round: 1,
-        turnEndsAt: Date.now() + 30000
+        turnEndsAt: Date.now() + timerSec * 1000
       });
+    });
+
+    $("mod-custom-word").addEventListener("change", (e) => {
+      $("custom-word-fields").style.display = e.target.checked ? "flex" : "none";
     });
 
     $("btn-copy-code").addEventListener("click", () => {
