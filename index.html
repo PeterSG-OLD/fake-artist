@@ -676,10 +676,50 @@
 
         <div class="mod-row">
           <div class="mod-info">
-            <span class="mod-name">👯 2+ Fake Artists</span>
-            <span class="mod-desc">Skaliert automatisch mit der Spielerzahl (oder manuell wählbar)</span>
+            <span class="mod-name">⚫ Monochrome (Gleiche Farbe)</span>
+            <span class="mod-desc">Alle zeichnen in Schwarz – niemand erkennt Striche an der Farbe</span>
           </div>
-          <label class="switch"><input id="mod-two-fakes" type="checkbox"><span class="slider"></span></label>
+          <label class="switch"><input id="mod-monochrome" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">🪞 Spiegel-Canvas</span>
+            <span class="mod-desc">Alle Striche werden horizontal gespiegelt (links ↔ rechts)</span>
+          </div>
+          <label class="switch"><input id="mod-mirror" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">🍺 Wackel-Stift</span>
+            <span class="mod-desc">Der Pinsel zittert leicht beim Zeichnen</span>
+          </div>
+          <label class="switch"><input id="mod-wobble" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">🔄 Zufalls-Reihenfolge</span>
+            <span class="mod-desc">Zugreihenfolge wird gemischt statt fest nach Liste</span>
+          </div>
+          <label class="switch"><input id="mod-shuffle" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">🎯 Sudden Death (1 Runde)</span>
+            <span class="mod-desc">Jeder Spieler hat im ganzen Spiel nur 1 einzigen Strich</span>
+          </div>
+          <label class="switch"><input id="mod-sudden-death" type="checkbox"><span class="slider"></span></label>
+        </div>
+
+        <div class="mod-row">
+          <div class="mod-info">
+            <span class="mod-name">❓ Hardcore (Ohne Kategorie)</span>
+            <span class="mod-desc">Kategorie wird ausgeblendet – Fake Artists tappen im Dunkeln</span>
+          </div>
+          <label class="switch"><input id="mod-hardcore" type="checkbox"><span class="slider"></span></label>
         </div>
 
         <div class="mod-row">
@@ -886,10 +926,9 @@
       return Math.max(1, Math.floor((playerCount - 1) / 2));
     }
 
-    function getAutoFakers(playerCount, mods = {}) {
+    function getAutoFakers(playerCount) {
       const base = playerCount <= 5 ? 1 : playerCount <= 10 ? 2 : playerCount <= 15 ? 3 : 4;
-      const withMod = mods.twoFakes && playerCount >= 5 ? Math.max(2, base) : base;
-      return Math.min(withMod, getMaxFakers(playerCount));
+      return Math.min(base, getMaxFakers(playerCount));
     }
 
     function populateFakerSelect(selectEl, playerCount, preferredVal = null) {
@@ -1083,7 +1122,12 @@
         undercover: $("mod-undercover").checked,
         blind: $("mod-blind").checked,
         blitz: $("mod-blitz").checked,
-        twoFakes: $("mod-two-fakes").checked,
+        monochrome: $("mod-monochrome").checked,
+        mirror: $("mod-mirror").checked,
+        wobble: $("mod-wobble").checked,
+        shuffle: $("mod-shuffle").checked,
+        suddenDeath: $("mod-sudden-death").checked,
+        hardcore: $("mod-hardcore").checked,
         customWord: $("mod-custom-word").checked
       };
     }
@@ -1207,10 +1251,15 @@
 
     function getNormPoint(e) {
       const rect = cachedCanvasRect || canvas.getBoundingClientRect();
-      return {
-        x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-        y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-      };
+      let x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      let y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      const mods = (state.game && state.game.mods) || {};
+      if (mods.mirror) x = 1 - x;
+      if (mods.wobble) {
+        x = Math.max(0, Math.min(1, x + (Math.random() - 0.5) * 0.016));
+        y = Math.max(0, Math.min(1, y + (Math.random() - 0.5) * 0.016));
+      }
+      return { x, y };
     }
 
     function canIDrawNow() {
@@ -1231,17 +1280,18 @@
       updateInkBadge();
       const players = getOrderedPlayers();
       const active = players[state.game.turnIndex % players.length];
+      const strokeColor = (state.game.mods && state.game.mods.monochrome) ? "#1e1b18" : (active.color || "#1e1b18");
       state.isDrawing = true;
       const startPt = getNormPoint(e);
       state.currentStroke = {
         playerId: active.id,
-        color: active.color,
+        color: strokeColor,
         points: [startPt]
       };
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.lineWidth = 6;
-      ctx.strokeStyle = active.color || "#1e1b18";
+      ctx.strokeStyle = strokeColor;
       sfx.click();
     });
 
@@ -1371,12 +1421,27 @@
     // =========================================================================
     // HELPERS
     // =========================================================================
+    function hashStr(s) {
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
     function getOrderedPlayers() {
       if (!state.game) return [];
-      if (Array.isArray(state.game.players)) return state.game.players;
-      return Object.entries(state.game.players || {})
-        .map(([id, p]) => ({ id, ...p }))
-        .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+      let list = Array.isArray(state.game.players)
+        ? [...state.game.players]
+        : Object.entries(state.game.players || {})
+            .map(([id, p]) => ({ id, ...p }))
+            .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+      if (state.game.mods && state.game.mods.shuffle && state.game.phase === "draw") {
+        const seed = `${state.game.createdAt || 0}_${state.game.round || 1}`;
+        list.sort((a, b) => hashStr(a.id + seed) - hashStr(b.id + seed));
+      }
+      return list;
     }
 
     function renderDrawUI() {
@@ -1385,7 +1450,8 @@
       if (!active) return;
       const maxRounds = state.game.maxRounds || MAX_ROUNDS;
       const timerSec = typeof state.game.timerSeconds === "number" ? state.game.timerSeconds : state.timerSeconds;
-      $("turn-swatch").style.background = active.color;
+      const isMono = Boolean(state.game.mods && state.game.mods.monochrome);
+      $("turn-swatch").style.background = isMono ? "#1e1b18" : active.color;
       $("turn-label").textContent = `Am Zug: ${active.name}`;
       $("round-badge").textContent = `Runde ${state.game.round} / ${maxRounds}`;
       currentStrokeLen = 0;
@@ -1407,7 +1473,7 @@
       state.mode = "local";
       const mods = getSelectedMods();
       const timerSec = mods.blitz ? 10 : (Number($("local-timer").value) || 0);
-      const maxRounds = mods.blitz ? 3 : MAX_ROUNDS;
+      const maxRounds = mods.suddenDeath ? 1 : (mods.blitz ? 3 : MAX_ROUNDS);
       const inkLimit = Number($("local-ink").value) || 0;
       state.timerSeconds = timerSec;
       const { category, secretWord, fakeWord } = pickWord($("local-category").value, mods);
@@ -1425,6 +1491,7 @@
         maxRounds,
         timerSeconds: timerSec,
         inkLimit,
+        createdAt: Date.now(),
         players,
         strokes: [],
         votes: {},
@@ -1440,7 +1507,8 @@
     function showLocalReveal() {
       showScreen("reveal");
       const p = state.game.players[state.revealIndex];
-      $("reveal-cat-badge").textContent = `Kategorie: ${state.game.category}`;
+      const displayCat = (state.game.mods && state.game.mods.hardcore) ? "???" : state.game.category;
+      $("reveal-cat-badge").textContent = `Kategorie: ${displayCat}`;
       $("reveal-prompt").textContent = "Gib das Gerät weiter an:";
       $("reveal-player-name").textContent = p.name;
       $("reveal-secret").style.display = "none";
@@ -1619,7 +1687,8 @@
       showScreen("guess");
       const players = getOrderedPlayers();
       const fakes = players.filter((p) => isPlayerFake(p.id)).map((p) => p.name).join(" & ");
-      $("guess-info").textContent = `${fakes || "Der Fake Artist"} wurde entlarvt! Errät er/sie das Wort (${state.game.category}), gewinnt der Fake Artist trotzdem.`;
+      const displayCat = (state.game.mods && state.game.mods.hardcore) ? "???" : state.game.category;
+      $("guess-info").textContent = `${fakes || "Der Fake Artist"} wurde entlarvt! Errät er/sie das Wort (${displayCat}), gewinnt der Fake Artist trotzdem.`;
       $("guess-input").value = "";
       const canGuess = state.mode === "local" || isPlayerFake(state.myId);
       $("guess-input").disabled = !canGuess;
@@ -1738,7 +1807,8 @@
             const me = getOrderedPlayers().find((p) => p.id === state.myId);
             if (me) {
               showScreen("reveal");
-              $("reveal-cat-badge").textContent = `Kategorie: ${data.category}`;
+              const displayCat = (data.mods && data.mods.hardcore) ? "???" : data.category;
+              $("reveal-cat-badge").textContent = `Kategorie: ${displayCat}`;
               $("reveal-prompt").textContent = "Deine geheime Rolle:";
               $("reveal-player-name").textContent = me.name;
               $("reveal-secret").style.display = "none";
@@ -1797,7 +1867,7 @@
       const code = generateRoomCode();
       const mods = getSelectedMods();
       const timerSec = mods.blitz ? 10 : (Number($("online-timer").value) || 0);
-      const maxRounds = mods.blitz ? 3 : MAX_ROUNDS;
+      const maxRounds = mods.suddenDeath ? 1 : (mods.blitz ? 3 : MAX_ROUNDS);
       const inkLimit = Number($("online-ink").value) || 0;
       state.mode = "online";
       state.isHost = true;
@@ -1955,10 +2025,6 @@
 
     $("mod-custom-word").addEventListener("change", (e) => {
       $("custom-word-fields").style.display = e.target.checked ? "flex" : "none";
-    });
-
-    $("mod-two-fakes").addEventListener("change", () => {
-      populateFakerSelect($("local-fakers"), state.localPlayers.length);
     });
 
     $("btn-copy-code").addEventListener("click", () => {
