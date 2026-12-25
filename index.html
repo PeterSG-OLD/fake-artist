@@ -8,8 +8,6 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
   <style>
     :root {
       --bg: #f6f2ea;
@@ -586,21 +584,31 @@
     </section>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      getDoc,
+      updateDoc,
+      onSnapshot,
+      arrayUnion
+    } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
     // =========================================================================
-    // FIREBASE-KONFIGURATION (für Online-Multiplayer)
-    // Ersetze die Platzhalter mit den Werten aus deiner Firebase Console.
+    // FIREBASE-KONFIGURATION (für Online-Multiplayer via Firestore)
     // Ohne Konfiguration funktioniert der Lokal/Pass-and-Play-Modus trotzdem.
     // =========================================================================
     const firebaseConfig = {
-      apiKey: "YOUR_API_KEY",
-      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-      databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.europe-west1.firebasedatabase.app",
-      projectId: "YOUR_PROJECT_ID",
-      storageBucket: "YOUR_PROJECT_ID.appspot.com",
-      messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-      appId: "YOUR_APP_ID"
+      apiKey: "AIzaSyCnX3q1dmlhVm8INjAgavR_6SsFXl_pjFk",
+      authDomain: "jaunty-digit-v3zd3.firebaseapp.com",
+      projectId: "jaunty-digit-v3zd3",
+      storageBucket: "jaunty-digit-v3zd3.firebasestorage.app",
+      messagingSenderId: "877057819216",
+      appId: "1:877057819216:web:7ca1bbb4b67cfef3948755"
     };
+    const FIRESTORE_DATABASE_ID = "fake-artist-db";
 
     const FIREBASE_FALLBACK_MSG =
       "Firebase-Config fehlt – bitte in index.html eintragen oder Lokal/Pass-and-Play nutzen.";
@@ -611,10 +619,10 @@
     }
 
     let db = null;
-    if (isFirebaseConfigured() && typeof firebase !== "undefined") {
+    if (isFirebaseConfigured()) {
       try {
-        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-        db = firebase.database();
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app, FIRESTORE_DATABASE_ID);
       } catch (err) {
         console.warn("Firebase Init fehlgeschlagen:", err);
         db = null;
@@ -833,8 +841,7 @@
         state.game.strokes.push(stroke);
         advanceTurnLocal();
       } else if (state.roomRef) {
-        state.roomRef.child("strokes").push(stroke);
-        advanceTurnOnline();
+        updateDoc(state.roomRef, { strokes: arrayUnion(stroke) }).then(() => advanceTurnOnline());
       }
     }
 
@@ -857,7 +864,9 @@
         if (state.mode === "local") {
           spawnFloatingEmoji(emoji);
         } else if (state.roomRef) {
-          state.roomRef.child("reactions").push({ emoji, ts: Date.now() });
+          updateDoc(state.roomRef, {
+            reactions: arrayUnion({ id: Math.random().toString(36).slice(2, 9), emoji, ts: Date.now() })
+          });
         }
       });
     });
@@ -1078,7 +1087,7 @@
           evaluateVotes();
         }
       } else if (state.roomRef) {
-        state.roomRef.child("votes").child(state.myId).set(state.selectedVote);
+        updateDoc(state.roomRef, { [`votes.${state.myId}`]: state.selectedVote });
         $("btn-confirm-vote").disabled = true;
         $("vote-subtitle").textContent = "Stimme abgegeben – warte auf die anderen …";
       }
@@ -1100,7 +1109,7 @@
           state.game.phase = "guess";
           showGuessScreen();
         } else if (state.isHost) {
-          state.roomRef.update({ phase: "guess" });
+          updateDoc(state.roomRef, { phase: "guess" });
         }
       } else {
         if (state.mode === "local") {
@@ -1108,7 +1117,7 @@
           state.game.winner = "fake";
           showResultScreen("Der Fake Artist wurde nicht erkannt und gewinnt!");
         } else if (state.isHost) {
-          state.roomRef.update({ phase: "result", winner: "fake" });
+          updateDoc(state.roomRef, { phase: "result", winner: "fake" });
         }
       }
     }
@@ -1136,7 +1145,7 @@
           ? `Volltreffer („${guess}“)! Der Fake Artist gewinnt!`
           : `Daneben („${guess}“)! Die Künstler gewinnen!`);
       } else if (state.roomRef) {
-        state.roomRef.update({ phase: "result", guess, winner });
+        updateDoc(state.roomRef, { phase: "result", guess, winner });
       }
     });
 
@@ -1154,7 +1163,7 @@
     }
 
     // =========================================================================
-    // ONLINE MULTIPLAYER (FIREBASE REALTIME DATABASE)
+    // ONLINE MULTIPLAYER (FIRESTORE)
     // =========================================================================
     function generateRoomCode() {
       const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -1172,30 +1181,32 @@
 
     function detachRoom() {
       stopTimer();
-      if (state.roomRef) {
-        state.roomRef.off();
-        state.roomRef = null;
+      if (state.unsubscribeRoom) {
+        state.unsubscribeRoom();
+        state.unsubscribeRoom = null;
       }
+      state.roomRef = null;
       state.roomCode = null;
       state.isHost = false;
     }
 
     function subscribeRoom(code) {
       state.roomCode = code;
-      state.roomRef = db.ref("rooms/" + code);
+      state.roomRef = doc(db, "rooms", code);
       state.seenReactions.clear();
-      state.roomRef.on("value", (snap) => {
-        const data = snap.val();
-        if (!data) return;
+      state.unsubscribeRoom = onSnapshot(state.roomRef, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
         const prevPhase = state.game ? state.game.phase : null;
         const prevTurn = state.game ? state.game.turnIndex : -1;
         state.game = data;
 
         // Floating reactions
-        if (data.reactions) {
-          Object.entries(data.reactions).forEach(([id, r]) => {
-            if (!state.seenReactions.has(id)) {
-              state.seenReactions.add(id);
+        if (Array.isArray(data.reactions)) {
+          data.reactions.forEach((r) => {
+            const rid = r.id || String(r.ts);
+            if (!state.seenReactions.has(rid)) {
+              state.seenReactions.add(rid);
               if (Date.now() - (r.ts || 0) < 8000) spawnFloatingEmoji(r.emoji);
             }
           });
@@ -1218,7 +1229,6 @@
           $("lobby-wait-msg").style.display = state.isHost ? "none" : "block";
         } else if (data.phase === "draw") {
           if (prevPhase !== "draw") {
-            // Show personal secret first, then "Verstanden, weiter" leads to draw
             const me = getOrderedPlayers().find((p) => p.id === state.myId);
             if (me) {
               showScreen("reveal");
@@ -1251,6 +1261,10 @@
             showResultScreen(msg);
           }
         }
+      }, (err) => {
+        console.error("Firestore Sync Fehler:", err);
+        $("firebase-warning").textContent = "Verbindungsfehler zu Firestore: " + (err.message || err);
+        $("firebase-warning").style.display = "block";
       });
     }
 
@@ -1259,9 +1273,9 @@
       const nextTurn = (state.game.turnIndex || 0) + 1;
       const totalTurns = players.length * MAX_ROUNDS;
       if (nextTurn >= totalTurns) {
-        state.roomRef.update({ phase: "vote" });
+        updateDoc(state.roomRef, { phase: "vote" });
       } else {
-        state.roomRef.update({
+        updateDoc(state.roomRef, {
           turnIndex: nextTurn,
           round: Math.floor(nextTurn / players.length) + 1,
           turnEndsAt: Date.now() + 30000
@@ -1277,20 +1291,28 @@
       state.isHost = true;
       state.timerSeconds = 30;
       const { category, secretWord } = pickWord($("online-category").value);
-      await db.ref("rooms/" + code).set({
-        phase: "lobby",
-        category,
-        secretWord,
-        fakeId: "",
-        turnIndex: 0,
-        round: 1,
-        turnEndsAt: 0,
-        createdAt: Date.now(),
-        players: {
-          [state.myId]: { name, color: COLORS[0], joinedAt: Date.now() }
-        }
-      });
-      subscribeRoom(code);
+      try {
+        await setDoc(doc(db, "rooms", code), {
+          phase: "lobby",
+          category,
+          secretWord,
+          fakeId: "",
+          turnIndex: 0,
+          round: 1,
+          turnEndsAt: 0,
+          createdAt: Date.now(),
+          players: {
+            [state.myId]: { name, color: COLORS[0], joinedAt: Date.now() }
+          },
+          strokes: [],
+          votes: {},
+          reactions: []
+        });
+        subscribeRoom(code);
+      } catch (err) {
+        $("firebase-warning").textContent = "Raum konnte nicht erstellt werden: " + (err.message || err);
+        $("firebase-warning").style.display = "block";
+      }
     });
 
     $("btn-join-room").addEventListener("click", async () => {
@@ -1302,23 +1324,31 @@
         $("firebase-warning").style.display = "block";
         return;
       }
-      const snap = await db.ref("rooms/" + code).once("value");
-      if (!snap.exists()) {
-        $("firebase-warning").textContent = `Raum „${code}“ wurde nicht gefunden.`;
+      try {
+        const ref = doc(db, "rooms", code);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          $("firebase-warning").textContent = `Raum „${code}“ wurde nicht gefunden.`;
+          $("firebase-warning").style.display = "block";
+          return;
+        }
+        const data = snap.data();
+        const count = Object.keys(data.players || {}).length;
+        state.mode = "online";
+        state.isHost = false;
+        state.timerSeconds = 30;
+        await updateDoc(ref, {
+          [`players.${state.myId}`]: {
+            name,
+            color: COLORS[count % COLORS.length],
+            joinedAt: Date.now()
+          }
+        });
+        subscribeRoom(code);
+      } catch (err) {
+        $("firebase-warning").textContent = "Beitritt fehlgeschlagen: " + (err.message || err);
         $("firebase-warning").style.display = "block";
-        return;
       }
-      const data = snap.val();
-      const count = Object.keys(data.players || {}).length;
-      state.mode = "online";
-      state.isHost = false;
-      state.timerSeconds = 30;
-      await db.ref(`rooms/${code}/players/${state.myId}`).set({
-        name,
-        color: COLORS[count % COLORS.length],
-        joinedAt: Date.now()
-      });
-      subscribeRoom(code);
     });
 
     $("btn-start-online").addEventListener("click", () => {
@@ -1326,7 +1356,7 @@
       const players = getOrderedPlayers();
       if (players.length < 3) return;
       const fake = players[Math.floor(Math.random() * players.length)];
-      state.roomRef.update({
+      updateDoc(state.roomRef, {
         phase: "draw",
         fakeId: fake.id,
         turnIndex: 0,
