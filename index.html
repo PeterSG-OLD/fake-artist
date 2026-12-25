@@ -304,7 +304,9 @@
       height: 100%;
       width: 100%;
       background: var(--teal);
-      transition: width 0.25s linear, background 0.25s;
+      transform-origin: left center;
+      will-change: transform;
+      transition: transform 0.25s linear, background-color 0.25s;
     }
 
     .timer-bar.urgent { background: var(--accent); }
@@ -780,8 +782,10 @@
       });
     }
 
+    let cachedCanvasRect = null;
+
     function getNormPoint(e) {
-      const rect = canvas.getBoundingClientRect();
+      const rect = cachedCanvasRect || canvas.getBoundingClientRect();
       return {
         x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
         y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
@@ -801,14 +805,20 @@
       if (!canIDrawNow()) return;
       e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
+      cachedCanvasRect = canvas.getBoundingClientRect();
       const players = getOrderedPlayers();
       const active = players[state.game.turnIndex % players.length];
       state.isDrawing = true;
+      const startPt = getNormPoint(e);
       state.currentStroke = {
         playerId: active.id,
         color: active.color,
-        points: [getNormPoint(e)]
+        points: [startPt]
       };
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = active.color || "#1e1b18";
       sfx.click();
     });
 
@@ -816,16 +826,21 @@
       if (!state.isDrawing || !state.currentStroke) return;
       e.preventDefault();
       const pt = getNormPoint(e);
-      const prev = state.currentStroke.points[state.currentStroke.points.length - 1];
-      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.004) return;
-      state.currentStroke.points.push(pt);
-      const existing = state.game.strokes ? Object.values(state.game.strokes) : [];
-      redrawBoard([...existing, state.currentStroke]);
+      const pts = state.currentStroke.points;
+      const prev = pts[pts.length - 1];
+      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 0.005) return;
+      pts.push(pt);
+      // Incremental segment draw (no full board clear/redraw per move -> smooth on iPhone X)
+      ctx.beginPath();
+      ctx.moveTo(prev.x * canvas.width, prev.y * canvas.height);
+      ctx.lineTo(pt.x * canvas.width, pt.y * canvas.height);
+      ctx.stroke();
     });
 
     function finishStroke() {
       if (!state.isDrawing || !state.currentStroke) return;
       state.isDrawing = false;
+      cachedCanvasRect = null;
       const stroke = state.currentStroke;
       state.currentStroke = null;
       if (stroke.points.length < 2) return;
@@ -883,20 +898,26 @@
 
     function startTimer(endsAt, totalSec) {
       stopTimer();
+      const bar = $("timer-bar");
+      const label = $("timer-label");
       if (!totalSec || totalSec <= 0) {
-        $("timer-label").textContent = "∞";
-        $("timer-bar").style.width = "100%";
-        $("timer-bar").classList.remove("urgent");
+        label.textContent = "∞";
+        bar.style.transform = "scaleX(1)";
+        bar.classList.remove("urgent");
         return;
       }
+      let lastShownSec = -1;
       let lastTickSec = -1;
       const update = () => {
         const leftMs = Math.max(0, endsAt - Date.now());
         const leftSec = Math.ceil(leftMs / 1000);
-        const pct = Math.max(0, Math.min(100, (leftMs / (totalSec * 1000)) * 100));
-        $("timer-label").textContent = leftSec + "s";
-        $("timer-bar").style.width = pct + "%";
-        $("timer-bar").classList.toggle("urgent", leftSec <= 5);
+        const ratio = Math.max(0, Math.min(1, leftMs / (totalSec * 1000)));
+        if (leftSec !== lastShownSec) {
+          lastShownSec = leftSec;
+          label.textContent = leftSec + "s";
+          bar.classList.toggle("urgent", leftSec <= 5);
+        }
+        bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
         if (leftSec <= 5 && leftSec > 0 && leftSec !== lastTickSec) {
           lastTickSec = leftSec;
           sfx.tick();
