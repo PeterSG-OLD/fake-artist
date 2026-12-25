@@ -639,6 +639,20 @@
               <option value="0.3">Kurz</option>
             </select>
           </div>
+          <div class="field">
+            <label for="online-bots">🤖 Bots (Host)</label>
+            <select id="online-bots">
+              <option value="0" selected>0 Bots</option>
+              <option value="1">1 Bot</option>
+              <option value="2">2 Bots</option>
+              <option value="3">3 Bots</option>
+              <option value="4">4 Bots</option>
+              <option value="5">5 Bots</option>
+              <option value="6">6 Bots</option>
+              <option value="8">8 Bots</option>
+              <option value="10">10 Bots</option>
+            </select>
+          </div>
         </div>
 
         <div class="row">
@@ -2157,6 +2171,20 @@
       state.isHost = true;
       state.timerSeconds = timerSec;
       const { category, secretWord, fakeWord } = pickWord($("online-category").value, mods);
+      const botCount = Math.min(Number($("online-bots").value) || 0, MAX_PLAYERS - 1);
+      const initialPlayers = {
+        [state.myId]: { name, color: COLORS[0], joinedAt: Date.now() }
+      };
+      for (let i = 0; i < botCount; i++) {
+        const bot = createBotPlayer(i + 1);
+        initialPlayers[bot.id] = {
+          name: bot.name,
+          color: bot.color,
+          isBot: true,
+          persona: bot.persona,
+          joinedAt: Date.now() + i + 1
+        };
+      }
       try {
         await setDoc(doc(db, "rooms", code), {
           phase: "lobby",
@@ -2174,9 +2202,7 @@
           round: 1,
           turnEndsAt: 0,
           createdAt: Date.now(),
-          players: {
-            [state.myId]: { name, color: COLORS[0], joinedAt: Date.now() }
-          },
+          players: initialPlayers,
           strokes: [],
           votes: {},
           reactions: []
@@ -2217,7 +2243,9 @@
           return;
         }
         state.mode = "online";
-        state.isHost = data.hostId === state.myId;
+        const firstPlayerId = Object.entries(playersMap)
+          .sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0))[0]?.[0];
+        state.isHost = data.hostId ? (data.hostId === state.myId) : (firstPlayerId === state.myId);
         state.timerSeconds = typeof data.timerSeconds === "number" ? data.timerSeconds : 30;
         if (!alreadyInRoom) {
           await updateDoc(ref, {
