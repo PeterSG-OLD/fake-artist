@@ -14,7 +14,7 @@ service cloud.firestore {
       function validRoomData(d) {
         return d.keys().hasAll(['phase', 'createdAt'])
           && d.keys().hasOnly([
-            'phase', 'category', 'secretWord', 'fakeId', 'fakeIds', 'fakeWord', 'fakeCount',
+            'phase', 'category', 'secretWord', 'fakeId', 'fakeIds', 'fakeWord', 'fakeCount', 'hostId',
             'turnIndex', 'round', 'maxRounds', 'timerSeconds', 'inkLimit', 'mods',
             'turnEndsAt', 'createdAt',
             'players', 'strokes', 'votes', 'reactions', 'guess', 'winner'
@@ -27,6 +27,7 @@ service cloud.firestore {
           && (!('fakeIds' in d) || (d.fakeIds is list && d.fakeIds.size() <= 10))
           && (!('fakeWord' in d) || (d.fakeWord is string && d.fakeWord.size() <= 80))
           && (!('fakeCount' in d) || (d.fakeCount is int && d.fakeCount >= 0 && d.fakeCount <= 10))
+          && (!('hostId' in d) || (d.hostId is string && d.hostId.size() <= 64))
           && (!('turnIndex' in d) || d.turnIndex is int)
           && (!('round' in d) || (d.round is int && d.round >= 1 && d.round <= 5))
           && (!('maxRounds' in d) || (d.maxRounds is int && d.maxRounds >= 1 && d.maxRounds <= 5))

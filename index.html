@@ -602,6 +602,7 @@
       <!-- ONLINE SETUP -->
       <div id="panel-online" style="display:none; flex-direction:column; gap:14px;">
         <div id="firebase-warning" class="notice" style="display:none;"></div>
+        <button id="btn-rejoin-last" class="btn btn-teal" type="button" style="display:none;">↩️ Zurück in letzten Raum</button>
 
         <div class="row">
           <div class="field">
@@ -806,8 +807,10 @@
       </div>
       <div class="row">
         <button id="btn-play-again" class="btn btn-primary" type="button">Neue Runde</button>
+        <button id="btn-back-lobby" class="btn btn-teal" type="button" style="display:none;">Zur Lobby</button>
         <button id="btn-back-menu" class="btn btn-secondary" type="button">Hauptmenü</button>
       </div>
+      <p id="result-wait-msg" class="muted-small" style="display:none;">Warte darauf, dass der Host die nächste Runde startet …</p>
     </section>
   </div>
 
@@ -995,9 +998,46 @@
     // =========================================================================
     // STATE
     // =========================================================================
+    function getPersistentPlayerId() {
+      try {
+        let id = localStorage.getItem("fake_artist_player_id");
+        if (!id) {
+          id = "p_" + Math.random().toString(36).slice(2, 9);
+          localStorage.setItem("fake_artist_player_id", id);
+        }
+        return id;
+      } catch (_) {
+        return "p_" + Math.random().toString(36).slice(2, 9);
+      }
+    }
+
+    function saveLastRoom(code) {
+      try {
+        if (code) localStorage.setItem("fake_artist_last_room", code);
+        else localStorage.removeItem("fake_artist_last_room");
+      } catch (_) {}
+      refreshRejoinButton();
+    }
+
+    function getLastRoom() {
+      try { return localStorage.getItem("fake_artist_last_room") || ""; } catch (_) { return ""; }
+    }
+
+    function refreshRejoinButton() {
+      const btn = $("btn-rejoin-last");
+      if (!btn) return;
+      const last = getLastRoom();
+      if (last && db) {
+        btn.textContent = `↩️ Zurück in Raum ${last}`;
+        btn.style.display = "inline-flex";
+      } else {
+        btn.style.display = "none";
+      }
+    }
+
     const state = {
       mode: "local", // "local" | "online"
-      myId: "p_" + Math.random().toString(36).slice(2, 9),
+      myId: getPersistentPlayerId(),
       roomCode: null,
       roomRef: null,
       isHost: false,
@@ -1613,6 +1653,10 @@
       $("result-word").textContent = state.game.secretWord;
       const ucInfo = state.game.fakeWord ? ` (Undercover-Wort: ${state.game.fakeWord})` : "";
       $("result-fake").textContent = `Fake Artist: ${fakes || "?"}${ucInfo}`;
+      const isOnline = state.mode === "online";
+      $("btn-play-again").style.display = (!isOnline || state.isHost) ? "inline-flex" : "none";
+      $("btn-back-lobby").style.display = (isOnline && state.isHost) ? "inline-flex" : "none";
+      $("result-wait-msg").style.display = (isOnline && !state.isHost) ? "block" : "none";
       artistsWon ? sfx.win() : sfx.lose();
     }
 
@@ -1762,6 +1806,7 @@
       try {
         await setDoc(doc(db, "rooms", code), {
           phase: "lobby",
+          hostId: state.myId,
           category,
           secretWord,
           fakeWord,
@@ -1782,6 +1827,7 @@
           votes: {},
           reactions: []
         });
+        saveLastRoom(code);
         subscribeRoom(code);
       } catch (err) {
         $("firebase-warning").textContent = "Raum konnte nicht erstellt werden: " + (err.message || err);
@@ -1789,10 +1835,10 @@
       }
     });
 
-    $("btn-join-room").addEventListener("click", async () => {
+    async function joinRoomByCode(rawCode, fallbackName = "Spieler") {
       if (!ensureFirebaseOrWarn()) return;
-      const code = $("online-room-input").value.trim().toUpperCase();
-      const name = $("online-name").value.trim() || "Spieler";
+      const code = rawCode.trim().toUpperCase();
+      const name = $("online-name").value.trim() || fallbackName;
       if (!/^[A-Z0-9]{4,8}$/.test(code)) {
         $("firebase-warning").textContent = "Bitte einen gültigen Raum-Code eingeben.";
         $("firebase-warning").style.display = "block";
@@ -1804,31 +1850,74 @@
         if (!snap.exists()) {
           $("firebase-warning").textContent = `Raum „${code}“ wurde nicht gefunden.`;
           $("firebase-warning").style.display = "block";
+          if (getLastRoom() === code) saveLastRoom("");
           return;
         }
         const data = snap.data();
-        const count = Object.keys(data.players || {}).length;
-        if (count >= MAX_PLAYERS) {
+        const playersMap = data.players || {};
+        const alreadyInRoom = Boolean(playersMap[state.myId]);
+        const count = Object.keys(playersMap).length;
+        if (!alreadyInRoom && count >= MAX_PLAYERS) {
           $("firebase-warning").textContent = `Raum „${code}“ ist voll (max. ${MAX_PLAYERS} Spieler).`;
           $("firebase-warning").style.display = "block";
           return;
         }
         state.mode = "online";
-        state.isHost = false;
+        state.isHost = data.hostId === state.myId;
         state.timerSeconds = typeof data.timerSeconds === "number" ? data.timerSeconds : 30;
-        await updateDoc(ref, {
-          [`players.${state.myId}`]: {
-            name,
-            color: getPlayerColor(count),
-            joinedAt: Date.now()
-          }
-        });
+        if (!alreadyInRoom) {
+          await updateDoc(ref, {
+            [`players.${state.myId}`]: {
+              name,
+              color: getPlayerColor(count),
+              joinedAt: Date.now()
+            }
+          });
+        }
+        saveLastRoom(code);
         subscribeRoom(code);
       } catch (err) {
         $("firebase-warning").textContent = "Beitritt fehlgeschlagen: " + (err.message || err);
         $("firebase-warning").style.display = "block";
       }
+    }
+
+    $("btn-join-room").addEventListener("click", () => {
+      joinRoomByCode($("online-room-input").value, "Spieler");
     });
+
+    $("btn-rejoin-last").addEventListener("click", () => {
+      const last = getLastRoom();
+      if (last) joinRoomByCode(last, "Spieler");
+    });
+
+    function startNextOnlineRound() {
+      if (!state.isHost || !state.roomRef) return;
+      const players = getOrderedPlayers();
+      if (players.length < MIN_PLAYERS) return;
+      const mods = (state.game && state.game.mods) || {};
+      const timerSec = typeof state.game.timerSeconds === "number" ? state.game.timerSeconds : 30;
+      const requestedFakers = Number($("lobby-fakers").value) || 0;
+      const fakeIds = pickFakeIds(players, mods, requestedFakers);
+      const { category, secretWord, fakeWord } = pickWord($("online-category").value, mods);
+      updateDoc(state.roomRef, {
+        phase: "draw",
+        category,
+        secretWord,
+        fakeWord,
+        fakeId: fakeIds[0],
+        fakeIds,
+        fakeCount: fakeIds.length,
+        strokes: [],
+        votes: {},
+        reactions: [],
+        guess: "",
+        winner: "",
+        turnIndex: 0,
+        round: 1,
+        turnEndsAt: Date.now() + timerSec * 1000
+      });
+    }
 
     $("btn-start-online").addEventListener("click", () => {
       if (!state.isHost || !state.roomRef) return;
@@ -1846,6 +1935,21 @@
         turnIndex: 0,
         round: 1,
         turnEndsAt: Date.now() + timerSec * 1000
+      });
+    });
+
+    $("btn-back-lobby").addEventListener("click", () => {
+      if (!state.isHost || !state.roomRef) return;
+      updateDoc(state.roomRef, {
+        phase: "lobby",
+        strokes: [],
+        votes: {},
+        reactions: [],
+        guess: "",
+        winner: "",
+        turnIndex: 0,
+        round: 1,
+        turnEndsAt: 0
       });
     });
 
@@ -1886,6 +1990,7 @@
       } else {
         $("firebase-warning").style.display = "none";
       }
+      refreshRejoinButton();
     });
 
     $("btn-add-player").addEventListener("click", () => {
@@ -1913,17 +2018,19 @@
       detachRoom();
       state.game = null;
       showScreen("home");
+      refreshRejoinButton();
     }
 
     $("btn-home").addEventListener("click", goHome);
     $("btn-back-menu").addEventListener("click", goHome);
     $("btn-play-again").addEventListener("click", () => {
       if (state.mode === "local") startLocalGame();
-      else goHome();
+      else if (state.isHost) startNextOnlineRound();
     });
 
     populateCategories();
     renderLocalPlayers();
+    refreshRejoinButton();
   </script>
 </body>
 </html>
