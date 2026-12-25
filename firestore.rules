@@ -14,7 +14,7 @@ service cloud.firestore {
       function validRoomData(d) {
         return d.keys().hasAll(['phase', 'createdAt'])
           && d.keys().hasOnly([
-            'phase', 'category', 'secretWord', 'fakeId', 'fakeIds', 'fakeWord',
+            'phase', 'category', 'secretWord', 'fakeId', 'fakeIds', 'fakeWord', 'fakeCount',
             'turnIndex', 'round', 'maxRounds', 'timerSeconds', 'inkLimit', 'mods',
             'turnEndsAt', 'createdAt',
             'players', 'strokes', 'votes', 'reactions', 'guess', 'winner'
@@ -24,8 +24,9 @@ service cloud.firestore {
           && (!('category' in d) || (d.category is string && d.category.size() <= 60))
           && (!('secretWord' in d) || (d.secretWord is string && d.secretWord.size() <= 80))
           && (!('fakeId' in d) || (d.fakeId is string && d.fakeId.size() <= 64))
-          && (!('fakeIds' in d) || (d.fakeIds is list && d.fakeIds.size() <= 4))
+          && (!('fakeIds' in d) || (d.fakeIds is list && d.fakeIds.size() <= 10))
           && (!('fakeWord' in d) || (d.fakeWord is string && d.fakeWord.size() <= 80))
+          && (!('fakeCount' in d) || (d.fakeCount is int && d.fakeCount >= 0 && d.fakeCount <= 10))
           && (!('turnIndex' in d) || d.turnIndex is int)
           && (!('round' in d) || (d.round is int && d.round >= 1 && d.round <= 5))
           && (!('maxRounds' in d) || (d.maxRounds is int && d.maxRounds >= 1 && d.maxRounds <= 5))
@@ -33,10 +34,10 @@ service cloud.firestore {
           && (!('inkLimit' in d) || (d.inkLimit is number && d.inkLimit >= 0 && d.inkLimit <= 10))
           && (!('mods' in d) || d.mods is map)
           && (!('turnEndsAt' in d) || d.turnEndsAt is int)
-          && (!('players' in d) || (d.players is map && d.players.size() <= 10))
-          && (!('strokes' in d) || (d.strokes is list && d.strokes.size() <= 60))
-          && (!('votes' in d) || (d.votes is map && d.votes.size() <= 10))
-          && (!('reactions' in d) || (d.reactions is list && d.reactions.size() <= 80))
+          && (!('players' in d) || (d.players is map && d.players.size() <= 20))
+          && (!('strokes' in d) || (d.strokes is list && d.strokes.size() <= 100))
+          && (!('votes' in d) || (d.votes is map && d.votes.size() <= 20))
+          && (!('reactions' in d) || (d.reactions is list && d.reactions.size() <= 120))
           && (!('guess' in d) || (d.guess is string && d.guess.size() <= 80))
           && (!('winner' in d) || (d.winner is string && d.winner.size() <= 32));
       }

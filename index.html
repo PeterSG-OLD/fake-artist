@@ -580,8 +580,15 @@
           </div>
         </div>
 
+        <div class="row">
+          <div class="field">
+            <label for="local-fakers">Anzahl Fake Artists</label>
+            <select id="local-fakers"></select>
+          </div>
+        </div>
+
         <div class="field">
-          <label>Spieler (3–8)</label>
+          <label>Spieler (2–20)</label>
           <div id="local-players" class="player-list"></div>
         </div>
 
@@ -667,8 +674,8 @@
 
         <div class="mod-row">
           <div class="mod-info">
-            <span class="mod-name">👯 2 Fake Artists</span>
-            <span class="mod-desc">Ab 5 Spielern gibt es zwei Hochstapler</span>
+            <span class="mod-name">👯 2+ Fake Artists</span>
+            <span class="mod-desc">Skaliert automatisch mit der Spielerzahl (oder manuell wählbar)</span>
           </div>
           <label class="switch"><input id="mod-two-fakes" type="checkbox"><span class="slider"></span></label>
         </div>
@@ -697,8 +704,12 @@
     <!-- ONLINE LOBBY -->
     <section id="screen-lobby" class="card screen">
       <h2>Online-Lobby</h2>
-      <p>Teile diesen Code mit deinen Mitspielern (mind. 3 Spieler):</p>
+      <p>Teile diesen Code mit deinen Mitspielern (2–20 Spieler):</p>
       <div id="lobby-code" class="room-code-box">-----</div>
+      <div id="lobby-fakers-wrap" class="field" style="display:none;">
+        <label for="lobby-fakers">Anzahl Fake Artists (Host, passt sich der Spielerzahl an)</label>
+        <select id="lobby-fakers"></select>
+      </div>
       <div id="lobby-players" class="player-list"></div>
       <div class="row">
         <button id="btn-copy-code" class="btn btn-secondary" type="button">Code kopieren</button>
@@ -857,7 +868,39 @@
     };
 
     const COLORS = ["#d94e34", "#1d7a74", "#2b59c3", "#d98c1f", "#8a3ffc", "#0f8b4c", "#c83e75", "#4b5563"];
+    const MIN_PLAYERS = 2;
+    const MAX_PLAYERS = 20;
     const MAX_ROUNDS = 2;
+
+    function getPlayerColor(idx) {
+      if (idx < COLORS.length) return COLORS[idx];
+      const hue = Math.round((idx * 137.508) % 360);
+      return `hsl(${hue}, 68%, 45%)`;
+    }
+
+    function getMaxFakers(playerCount) {
+      return Math.max(1, Math.floor((playerCount - 1) / 2));
+    }
+
+    function getAutoFakers(playerCount, mods = {}) {
+      const base = playerCount <= 5 ? 1 : playerCount <= 10 ? 2 : playerCount <= 15 ? 3 : 4;
+      const withMod = mods.twoFakes && playerCount >= 5 ? Math.max(2, base) : base;
+      return Math.min(withMod, getMaxFakers(playerCount));
+    }
+
+    function populateFakerSelect(selectEl, playerCount, preferredVal = null) {
+      if (!selectEl) return;
+      const prev = preferredVal !== null ? String(preferredVal) : (selectEl.value || "0");
+      const maxF = getMaxFakers(playerCount);
+      const autoCount = getAutoFakers(playerCount, getSelectedMods());
+      let html = `<option value="0">Auto (${autoCount} bei ${playerCount} Spielern)</option>`;
+      for (let i = 1; i <= maxF; i++) {
+        html += `<option value="${i}">${i} Fake Artist${i > 1 ? "s" : ""}</option>`;
+      }
+      selectEl.innerHTML = html;
+      const numPrev = Number(prev);
+      selectEl.value = numPrev > 0 && numPrev <= maxF ? String(numPrev) : "0";
+    }
 
     // =========================================================================
     // WEB-AUDIO SOUNDS
@@ -968,9 +1011,11 @@
       return { category: cat, secretWord: word, fakeWord };
     }
 
-    function pickFakeIds(players, mods = {}) {
+    function pickFakeIds(players, mods = {}, requestedCount = 0) {
       const shuffled = [...players].sort(() => Math.random() - 0.5);
-      const count = mods.twoFakes && players.length >= 5 ? 2 : 1;
+      const count = requestedCount > 0
+        ? Math.min(requestedCount, getMaxFakers(players.length))
+        : getAutoFakers(players.length, mods);
       return shuffled.slice(0, count).map((p) => p.id);
     }
 
@@ -991,7 +1036,7 @@
         div.innerHTML = `
           <span class="swatch" style="background:${p.color}"></span>
           <input type="text" maxlength="20" value="${p.name}" aria-label="Name Spieler ${idx + 1}">
-          ${state.localPlayers.length > 3 ? '<button class="remove-btn" type="button" title="Entfernen">×</button>' : ""}
+          ${state.localPlayers.length > MIN_PLAYERS ? '<button class="remove-btn" type="button" title="Entfernen">×</button>' : ""}
         `;
         div.querySelector("input").addEventListener("input", (e) => {
           state.localPlayers[idx].name = e.target.value.trim() || `Spieler ${idx + 1}`;
@@ -1005,7 +1050,8 @@
         }
         container.appendChild(div);
       });
-      $("btn-add-player").disabled = state.localPlayers.length >= 8;
+      $("btn-add-player").disabled = state.localPlayers.length >= MAX_PLAYERS;
+      populateFakerSelect($("local-fakers"), state.localPlayers.length);
     }
 
     // =========================================================================
@@ -1258,7 +1304,8 @@
       state.timerSeconds = timerSec;
       const { category, secretWord, fakeWord } = pickWord($("local-category").value, mods);
       const players = state.localPlayers.map((p) => ({ ...p }));
-      const fakeIds = pickFakeIds(players, mods);
+      const requestedFakers = Number($("local-fakers").value) || 0;
+      const fakeIds = pickFakeIds(players, mods, requestedFakers);
       state.game = {
         phase: "reveal",
         category,
@@ -1558,8 +1605,10 @@
             list.appendChild(div);
           });
           $("btn-start-online").style.display = state.isHost ? "inline-flex" : "none";
-          $("btn-start-online").disabled = players.length < 3;
+          $("btn-start-online").disabled = players.length < MIN_PLAYERS;
           $("lobby-wait-msg").style.display = state.isHost ? "none" : "block";
+          $("lobby-fakers-wrap").style.display = state.isHost ? "flex" : "none";
+          if (state.isHost) populateFakerSelect($("lobby-fakers"), players.length);
         } else if (data.phase === "draw") {
           if (prevPhase !== "draw") {
             const me = getOrderedPlayers().find((p) => p.id === state.myId);
@@ -1679,13 +1728,18 @@
         }
         const data = snap.data();
         const count = Object.keys(data.players || {}).length;
+        if (count >= MAX_PLAYERS) {
+          $("firebase-warning").textContent = `Raum „${code}“ ist voll (max. ${MAX_PLAYERS} Spieler).`;
+          $("firebase-warning").style.display = "block";
+          return;
+        }
         state.mode = "online";
         state.isHost = false;
         state.timerSeconds = typeof data.timerSeconds === "number" ? data.timerSeconds : 30;
         await updateDoc(ref, {
           [`players.${state.myId}`]: {
             name,
-            color: COLORS[count % COLORS.length],
+            color: getPlayerColor(count),
             joinedAt: Date.now()
           }
         });
@@ -1699,14 +1753,16 @@
     $("btn-start-online").addEventListener("click", () => {
       if (!state.isHost || !state.roomRef) return;
       const players = getOrderedPlayers();
-      if (players.length < 3) return;
+      if (players.length < MIN_PLAYERS) return;
       const mods = (state.game && state.game.mods) || {};
       const timerSec = typeof state.game.timerSeconds === "number" ? state.game.timerSeconds : 30;
-      const fakeIds = pickFakeIds(players, mods);
+      const requestedFakers = Number($("lobby-fakers").value) || 0;
+      const fakeIds = pickFakeIds(players, mods, requestedFakers);
       updateDoc(state.roomRef, {
         phase: "draw",
         fakeId: fakeIds[0],
         fakeIds,
+        fakeCount: fakeIds.length,
         turnIndex: 0,
         round: 1,
         turnEndsAt: Date.now() + timerSec * 1000
@@ -1715,6 +1771,10 @@
 
     $("mod-custom-word").addEventListener("change", (e) => {
       $("custom-word-fields").style.display = e.target.checked ? "flex" : "none";
+    });
+
+    $("mod-two-fakes").addEventListener("change", () => {
+      populateFakerSelect($("local-fakers"), state.localPlayers.length);
     });
 
     $("btn-copy-code").addEventListener("click", () => {
@@ -1749,9 +1809,9 @@
     });
 
     $("btn-add-player").addEventListener("click", () => {
-      if (state.localPlayers.length >= 8) return;
+      if (state.localPlayers.length >= MAX_PLAYERS) return;
       const idx = state.localPlayers.length;
-      state.localPlayers.push({ id: "lp" + (idx + 1), name: `Spieler ${idx + 1}`, color: COLORS[idx % COLORS.length] });
+      state.localPlayers.push({ id: "lp" + (idx + 1), name: `Spieler ${idx + 1}`, color: getPlayerColor(idx) });
       renderLocalPlayers();
     });
 
