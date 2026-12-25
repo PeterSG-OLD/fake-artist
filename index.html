@@ -1035,10 +1035,21 @@
       };
     }
 
+    let quickdrawData = null;
+    fetch("./quickdraw.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) quickdrawData = d; })
+      .catch(() => {});
+
     function generateBotStroke(bot) {
       const isFake = isPlayerFake(bot.id);
       const word = isFake ? (state.game.fakeWord || "") : (state.game.secretWord || "");
-      const sketch = BOT_SKETCHES[word] || BOT_SKETCHES._default;
+      let sketch = BOT_SKETCHES[word] || BOT_SKETCHES._default;
+      if (quickdrawData && quickdrawData[word] && quickdrawData[word].length) {
+        const variants = quickdrawData[word];
+        const variantIdx = (state.game.createdAt || 0) % variants.length;
+        sketch = variants[variantIdx];
+      }
       const existing = state.game.strokes ? Object.values(state.game.strokes) : [];
       const mods = (state.game && state.game.mods) || {};
       const color = mods.monochrome ? "#1e1b18" : (bot.color || "#1e1b18");
